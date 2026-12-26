@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+dist/
+.next/
+*.tsbuildinfo
+dataset/twiggy_genie_v1.zip
+test-results/
+playwright-report/
+.DS_Store
+Ankit_Jaiswal_Resume.pdf

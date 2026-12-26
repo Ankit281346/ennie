@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { prisma } from "@twiggy/db";
 import { checkDishSafety } from "@twiggy/shared";
 import { buildApp } from "../apps/api/src/app.js";
-import { runGenieTurn, type UserProfile } from "../apps/web/src/lib/genie-agent.js";
+import { getConfiguredLlmModel, runGenieTurn, type UserProfile } from "../apps/web/src/lib/genie-agent.js";
 
 interface IntentRecord {
   id: number;
@@ -26,6 +26,16 @@ interface IntentRecord {
 }
 
 async function main() {
+  const requireLlm = process.env.REQUIRE_LLM === "true" || process.argv.includes("--llm");
+  const configuredLlm = getConfiguredLlmModel();
+  if (requireLlm && !configuredLlm) {
+    console.error(
+      "BLOCKED: Real LLM evaluation requested, but no provider API key is configured.\n" +
+        "Set one of OPENAI_API_KEY, ANTHROPIC_API_KEY, or GOOGLE_GENERATIVE_AI_API_KEY in .env."
+    );
+    process.exit(2);
+  }
+
   const intentsPath = resolve(process.cwd(), "dataset/twiggy_genie_v1/intents.json");
   const allIntents: IntentRecord[] = JSON.parse(readFileSync(intentsPath, "utf8"));
   const limit = Number(process.env.EVAL_LIMIT || allIntents.length);
@@ -50,6 +60,7 @@ async function main() {
   let totalCompletionTokens = 0;
   let detectedMode = "deterministic";
   let detectedProvider = "deterministic-fallback";
+  let detectedModel = "deterministic-rule-engine";
 
   console.log(`Running Twiggy Genie evaluation on ${intents.length} intents against ${baseUrl}/mcp...\n`);
 
@@ -97,6 +108,7 @@ async function main() {
     totalToolCalls += res.traces.length;
     detectedMode = res.mode;
     detectedProvider = res.provider;
+    detectedModel = res.model;
     if (res.usage) {
       totalPromptTokens += Number(res.usage.promptTokens || 0);
       totalCompletionTokens += Number(res.usage.completionTokens || 0);
@@ -171,7 +183,7 @@ async function main() {
       : "0.00";
 
   console.log("\n=== TWIGGY GENIE EVALUATION SUMMARY ===");
-  console.log(`Execution mode:               ${detectedMode} (${detectedProvider})`);
+  console.log(`Execution mode:               ${detectedMode} (${detectedProvider} / ${detectedModel})`);
   console.log(`Intents evaluated:            ${intents.length}`);
   console.log(`Task success rate:            ${successRate}% (${passed}/${intents.length})`);
   console.log(`Dietary violations:           ${dietaryViolations}`);

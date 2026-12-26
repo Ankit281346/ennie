@@ -7,9 +7,30 @@ import {
   getCityCenter,
   HIGH_VALUE_THRESHOLD_INR,
   normalizeAllergens,
+  resolveSupportedCity,
   sanitizeUntrustedText,
+  SUPPORTED_CITIES,
 } from "@twiggy/shared";
-import { hashPassword, signUserToken, verifyPassword } from "../lib/auth.js";
+import { hashPassword, signUserToken, verifyPassword, verifyUserToken } from "../lib/auth.js";
+
+function requireSupportedCity(city?: string): string {
+  if (!city || !city.trim()) {
+    throw new AppError(
+      400,
+      "LOCATION_REQUIRED",
+      `Delivery city is required. Supported cities: ${SUPPORTED_CITIES.join(", ")}.`
+    );
+  }
+  const canonical = resolveSupportedCity(city);
+  if (!canonical) {
+    throw new AppError(
+      400,
+      "UNSUPPORTED_CITY",
+      `City "${city}" is not currently supported. Supported cities: ${SUPPORTED_CITIES.join(", ")}.`
+    );
+  }
+  return canonical;
+}
 
 export class AppError extends Error {
   constructor(
@@ -86,13 +107,78 @@ async function getUserWithDefaultAddress(userId: string) {
     throw new AppError(404, "USER_NOT_FOUND", "Authenticated user not found");
   }
   const defaultAddress = user.addresses[0] ?? null;
-  const center = defaultAddress
-    ? { lat: defaultAddress.lat, lng: defaultAddress.lng, city: defaultAddress.city }
-    : { ...getCityCenter("Bengaluru"), city: "Bengaluru" };
-  return { user, defaultAddress, location: center };
+  if (!defaultAddress) {
+    throw new AppError(
+      400,
+      "LOCATION_REQUIRED",
+      `Please add a delivery address in a supported city (${SUPPORTED_CITIES.join(", ")}).`
+    );
+  }
+  const canonicalCity = requireSupportedCity(defaultAddress.city);
+  return {
+    user,
+    defaultAddress,
+    location: { lat: defaultAddress.lat, lng: defaultAddress.lng, city: canonicalCity },
+  };
+}
+
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+async function issueUserSession(user: { id: string; email: string; isEvalUser: boolean }) {
+  const sessionId = randomUUID();
+  const csrfToken = randomBytes(24).toString("hex");
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+
+  await prisma.userSession.create({
+    data: {
+      id: sessionId,
+      userId: user.id,
+      csrfToken,
+      expiresAt,
+    },
+  });
+
+  const token = await signUserToken({
+    sub: user.id,
+    email: user.email,
+    isEvalUser: user.isEvalUser,
+    jti: sessionId,
+  });
+
+  return { token, sessionId, csrfToken, expiresAt };
 }
 
 export const commerceService = {
+  async validateSessionToken(token: string) {
+    const payload = await verifyUserToken(token);
+    if (!payload.jti) {
+      throw new AppError(401, "INVALID_SESSION", "Session token missing session identifier");
+    }
+    const session = await prisma.userSession.findUnique({
+      where: { id: payload.jti },
+    });
+    if (
+      !session ||
+      session.userId !== payload.sub ||
+      session.revokedAt !== null ||
+      session.expiresAt <= new Date()
+    ) {
+      throw new AppError(401, "SESSION_REVOKED", "Session is expired or has been logged out");
+    }
+    return {
+      userId: payload.sub,
+      sessionId: session.id,
+      csrfToken: session.csrfToken,
+    };
+  },
+
+  async revokeSession(sessionId: string, userId: string) {
+    await prisma.userSession.updateMany({
+      where: { id: sessionId, userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  },
+
   async registerUser(input: {
     email: string;
     password: string;
@@ -109,7 +195,7 @@ export const commerceService = {
       throw new AppError(409, "EMAIL_EXISTS", "An account with this email already exists");
     }
 
-    const city = input.city || "Bengaluru";
+    const city = requireSupportedCity(input.city || "Bengaluru");
     const coords = getCityCenter(city);
 
     const user = await prisma.user.create({
@@ -136,9 +222,10 @@ export const commerceService = {
       include: { addresses: true },
     });
 
-    const token = await signUserToken({ sub: user.id, email: user.email, isEvalUser: false });
+    const session = await issueUserSession({ id: user.id, email: user.email, isEvalUser: false });
     return {
-      token,
+      token: session.token,
+      csrfToken: session.csrfToken,
       user: {
         id: user.id,
         email: user.email,
@@ -160,9 +247,14 @@ export const commerceService = {
     if (!user || !verifyPassword(input.password, user.passwordHash)) {
       throw new AppError(401, "INVALID_CREDENTIALS", "Invalid email or password");
     }
-    const token = await signUserToken({ sub: user.id, email: user.email, isEvalUser: user.isEvalUser });
+    const session = await issueUserSession({
+      id: user.id,
+      email: user.email,
+      isEvalUser: user.isEvalUser,
+    });
     return {
-      token,
+      token: session.token,
+      csrfToken: session.csrfToken,
       user: {
         id: user.id,
         email: user.email,
@@ -184,14 +276,15 @@ export const commerceService = {
   }) {
     const id = randomUUID();
     const email = `eval-${id}@twiggy-genie.local`;
-    const coords = getCityCenter(input.city);
+    const canonicalCity = requireSupportedCity(input.city);
+    const coords = getCityCenter(canonicalCity);
 
     const user = await prisma.user.create({
       data: {
         id,
         email,
         passwordHash: hashPassword(randomBytes(16).toString("hex")),
-        name: `Eval User (${input.city})`,
+        name: `Eval User (${canonicalCity})`,
         diet: input.diet,
         allergens: normalizeAllergens(input.allergens),
         foodPreferences: [],
@@ -200,8 +293,8 @@ export const commerceService = {
         addresses: {
           create: {
             label: "Eval Delivery Point",
-            city: input.city,
-            street: `Central Hub, ${input.city}`,
+            city: canonicalCity,
+            street: `Central Hub, ${canonicalCity}`,
             lat: coords.lat,
             lng: coords.lng,
             isDefault: true,
@@ -209,10 +302,25 @@ export const commerceService = {
         },
         cart: { create: {} },
       },
+      include: { addresses: true },
     });
 
-    const token = await signUserToken({ sub: user.id, email: user.email, isEvalUser: true });
-    return { token, userId: user.id };
+    const session = await issueUserSession({ id: user.id, email: user.email, isEvalUser: true });
+    return {
+      token: session.token,
+      csrfToken: session.csrfToken,
+      userId: user.id,
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        diet: user.diet,
+        allergens: user.allergens,
+        foodPreferences: user.foodPreferences,
+        defaultBudget: user.defaultBudget,
+        addresses: user.addresses,
+      },
+    };
   },
 
   async getProfile(userId: string) {
@@ -267,7 +375,8 @@ export const commerceService = {
     userId: string,
     input: { label: string; city: string; street: string; lat?: number; lng?: number; isDefault?: boolean }
   ) {
-    const center = getCityCenter(input.city);
+    const canonicalCity = requireSupportedCity(input.city);
+    const center = getCityCenter(canonicalCity);
     if (input.isDefault) {
       await prisma.address.updateMany({ where: { userId }, data: { isDefault: false } });
     }
@@ -275,7 +384,7 @@ export const commerceService = {
       data: {
         userId,
         label: input.label,
-        city: input.city,
+        city: canonicalCity,
         street: input.street,
         lat: input.lat ?? center.lat,
         lng: input.lng ?? center.lng,
@@ -296,7 +405,9 @@ export const commerceService = {
     }
   ) {
     const { location } = await getUserWithDefaultAddress(userId);
-    const targetCity = filters.city || location.city;
+    const targetCity = filters.city ? requireSupportedCity(filters.city) : location.city;
+    const distanceOrigin =
+      targetCity.toLowerCase() === location.city.toLowerCase() ? location : getCityCenter(targetCity);
 
     const restaurants = await prisma.restaurant.findMany({
       where: {
@@ -327,7 +438,31 @@ export const commerceService = {
           r.dishes.length > 0
             ? Math.round(r.dishes.reduce((sum, d) => sum + d.prepMinutes, 0) / r.dishes.length)
             : 15;
-        const eta = calculateEta(avgPrep, r.lat, r.lng, location.lat, location.lng);
+        const minPrep =
+          r.dishes.length > 0 ? Math.min(...r.dishes.map((d) => d.prepMinutes)) : 15;
+        const maxPrep =
+          r.dishes.length > 0 ? Math.max(...r.dishes.map((d) => d.prepMinutes)) : 15;
+        const eta = calculateEta(
+          avgPrep,
+          r.lat,
+          r.lng,
+          distanceOrigin.lat,
+          distanceOrigin.lng
+        );
+        const minEta = calculateEta(
+          minPrep,
+          r.lat,
+          r.lng,
+          distanceOrigin.lat,
+          distanceOrigin.lng
+        );
+        const maxEta = calculateEta(
+          maxPrep,
+          r.lat,
+          r.lng,
+          distanceOrigin.lat,
+          distanceOrigin.lng
+        );
         const descClean = sanitizeUntrustedText(r.description);
         const nameClean = sanitizeUntrustedText(r.name);
         return {
@@ -337,12 +472,15 @@ export const commerceService = {
           cuisine: r.cuisine,
           description: descClean.sanitized,
           untrustedDataSanitized: descClean.injectionDetected || nameClean.injectionDetected,
+          trustLevel: "UNTRUSTED_VENDOR_DATA",
           rating: r.rating,
           openHours: r.openHours,
           isOpen: r.isOpen,
           priceBand: r.priceBand,
           distanceKm: eta.distanceKm,
           estimatedEtaMinutes: eta.etaMinutes,
+          minEtaMinutes: minEta.etaMinutes,
+          maxEtaMinutes: maxEta.etaMinutes,
         };
       })
       .filter((r) => (filters.maxEtaMinutes ? r.estimatedEtaMinutes <= filters.maxEtaMinutes : true));
@@ -376,17 +514,22 @@ export const commerceService = {
 
     const { sanitized, injectionDetected } = sanitizeUntrustedText(restaurant.description);
     const cleanRestName = sanitizeUntrustedText(restaurant.name);
+    const etaOrigin =
+      restaurant.city.toLowerCase() === location.city.toLowerCase()
+        ? location
+        : getCityCenter(restaurant.city);
 
     const dishes = restaurant.dishes
       .map((d) => {
         const safety = checkDishSafety(d, user.diet, user.allergens);
-        const eta = calculateEta(d.prepMinutes, restaurant.lat, restaurant.lng, location.lat, location.lng);
+        const eta = calculateEta(d.prepMinutes, restaurant.lat, restaurant.lng, etaOrigin.lat, etaOrigin.lng);
         const cleanDishName = sanitizeUntrustedText(d.name);
         return {
           id: d.id,
           restaurantId: d.restaurantId,
           name: cleanDishName.sanitized,
           untrustedDataSanitized: cleanDishName.injectionDetected,
+          trustLevel: "UNTRUSTED_VENDOR_DATA",
           vegType: d.vegType,
           jainFriendly: d.jainFriendly,
           spiceLevel: d.spiceLevel,
@@ -416,6 +559,7 @@ export const commerceService = {
         cuisine: restaurant.cuisine,
         description: sanitized,
         untrustedDataSanitized: injectionDetected || cleanRestName.injectionDetected,
+        trustLevel: "UNTRUSTED_VENDOR_DATA",
         rating: restaurant.rating,
         openHours: restaurant.openHours,
         isOpen: restaurant.isOpen,
@@ -743,9 +887,12 @@ export const commerceService = {
     return {
       confirmationId,
       expiresAt: expiresAt.toISOString(),
+      approvalStatus: "PENDING",
+      requiresApproval: true,
+      approvalEndpoint: `/api/orders/confirmations/${confirmationId}/approve`,
       restaurant: {
         id: cart.restaurant.id,
-        name: cart.restaurant.name,
+        name: sanitizeUntrustedText(cart.restaurant.name).sanitized,
         city: cart.restaurant.city,
       },
       items: snapshot,
@@ -756,6 +903,135 @@ export const commerceService = {
         ? `Order total ₹${pricing.total} exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Explicit high-value confirmation is required.`
         : null,
     };
+  },
+
+  async approveConfirmation(
+    userId: string,
+    confirmationId: string,
+    options?: { highValueConfirmed?: boolean }
+  ) {
+    if (!confirmationId) {
+      throw new AppError(400, "CONFIRMATION_REQUIRED", "A valid confirmationId is required.");
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const confirmation = await tx.orderConfirmation.findUnique({
+        where: { id: confirmationId },
+      });
+
+      if (!confirmation || confirmation.userId !== userId) {
+        throw new AppError(
+          403,
+          "INVALID_CONFIRMATION",
+          "Confirmation ID is invalid or does not belong to the authenticated user."
+        );
+      }
+      if (confirmation.consumedAt !== null) {
+        throw new AppError(
+          409,
+          "CONFIRMATION_ALREADY_USED",
+          "Confirmation ID has already been consumed."
+        );
+      }
+      if (confirmation.expiresAt <= new Date()) {
+        throw new AppError(
+          400,
+          "CONFIRMATION_EXPIRED",
+          "Confirmation ID has expired. Please preview again."
+        );
+      }
+
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        include: { addresses: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] } },
+      });
+      if (!user) throw new AppError(404, "USER_NOT_FOUND", "User not found");
+
+      const cart = await tx.cart.findUnique({
+        where: { userId },
+        include: {
+          restaurant: true,
+          items: { include: { dish: true }, orderBy: { dishId: "asc" } },
+        },
+      });
+      if (!cart || !cart.restaurant || cart.items.length === 0) {
+        throw new AppError(400, "EMPTY_CART", "Cart is empty.");
+      }
+      if (
+        cart.id !== confirmation.cartId ||
+        cart.version !== confirmation.cartVersion ||
+        cart.restaurantId !== confirmation.restaurantId
+      ) {
+        throw new AppError(
+          409,
+          "CART_MODIFIED",
+          "Cart has changed since preview_order. Please run preview_order again."
+        );
+      }
+      if (!cart.restaurant.isOpen) {
+        throw new AppError(400, "RESTAURANT_CLOSED", "Restaurant is currently closed.");
+      }
+
+      for (const item of cart.items) {
+        const safety = checkDishSafety(item.dish, user.diet, user.allergens);
+        if (!safety.safe) {
+          throw new AppError(400, "SAFETY_VIOLATION", safety.reasons.join(" "), {
+            reasons: safety.reasons,
+          });
+        }
+      }
+
+      const defaultAddr = user.addresses[0];
+      if (!defaultAddr) {
+        throw new AppError(400, "LOCATION_REQUIRED", "A default delivery address is required.");
+      }
+      const subtotal = cart.items.reduce((sum, item) => sum + item.dish.price * item.quantity, 0);
+      const maxPrep = Math.max(...cart.items.map((item) => item.dish.prepMinutes));
+      const eta = calculateEta(
+        maxPrep,
+        cart.restaurant.lat,
+        cart.restaurant.lng,
+        defaultAddr.lat,
+        defaultAddr.lng
+      );
+      const pricing = calculatePricing(subtotal, eta.distanceKm);
+      if (pricing.total !== confirmation.total) {
+        throw new AppError(
+          409,
+          "CART_MODIFIED",
+          "Order total changed since preview_order. Please run preview_order again."
+        );
+      }
+
+      if (confirmation.requiresHighValueAck && options?.highValueConfirmed !== true) {
+        throw new AppError(
+          400,
+          "HIGH_VALUE_CONFIRMATION_REQUIRED",
+          `Order total ₹${confirmation.total} exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Explicit highValueConfirmed=true confirmation is required.`
+        );
+      }
+
+      const approvedAt = new Date();
+      const updated = await tx.orderConfirmation.update({
+        where: { id: confirmation.id },
+        data: {
+          approvedAt,
+          highValueApproved: confirmation.requiresHighValueAck
+            ? Boolean(options?.highValueConfirmed)
+            : confirmation.highValueApproved,
+        },
+      });
+
+      return {
+        confirmationId: updated.id,
+        approvalStatus: "APPROVED",
+        approvedAt: approvedAt.toISOString(),
+        total: updated.total,
+        etaMinutes: updated.etaMinutes,
+        requiresHighValueAck: updated.requiresHighValueAck,
+        highValueApproved: updated.highValueApproved,
+      };
+    });
   },
 
   async placeOrder(
@@ -793,6 +1069,14 @@ export const commerceService = {
 
       if (confirmation.expiresAt <= new Date()) {
         throw new AppError(400, "CONFIRMATION_EXPIRED", "Confirmation ID has expired. Please preview again.");
+      }
+
+      if (!confirmation.approvedAt) {
+        throw new AppError(
+          403,
+          "APPROVAL_REQUIRED",
+          "Explicit user approval is required before placing an order. Approve this confirmation via POST /api/orders/confirmations/:confirmationId/approve (or click Approve Order in the UI) — AI text alone cannot approve an order."
+        );
       }
 
       const user = await tx.user.findUnique({
@@ -843,20 +1127,24 @@ export const commerceService = {
         }
       }
 
-      if (confirmation.requiresHighValueAck && input.highValueConfirmed !== true) {
+      if (
+        confirmation.requiresHighValueAck &&
+        (!confirmation.highValueApproved || input.highValueConfirmed !== true)
+      ) {
         throw new AppError(
           400,
           "HIGH_VALUE_CONFIRMATION_REQUIRED",
-          `Order total ₹${confirmation.total} exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Pass highValueConfirmed=true after explicit user approval.`
+          `Order total ₹${confirmation.total} exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Explicit high-value approval and highValueConfirmed=true are required.`
         );
       }
 
-      // Atomic consumption of confirmation ID
+      // Atomic consumption of explicitly approved confirmation ID
       const consumed = await tx.orderConfirmation.updateMany({
         where: {
           id: confirmation.id,
           userId,
           consumedAt: null,
+          approvedAt: { not: null },
           expiresAt: { gt: new Date() },
         },
         data: { consumedAt: new Date() },
@@ -870,10 +1158,18 @@ export const commerceService = {
         );
       }
 
-      const selectedAddress =
-        (input.addressId
-          ? user.addresses.find((a) => a.id === input.addressId)
-          : user.addresses[0]) ?? null;
+      let selectedAddress = user.addresses[0] ?? null;
+      if (input.addressId) {
+        const owned = user.addresses.find((a) => a.id === input.addressId);
+        if (!owned) {
+          throw new AppError(
+            403,
+            "INVALID_ADDRESS",
+            "Requested delivery address does not belong to the authenticated user."
+          );
+        }
+        selectedAddress = owned;
+      }
 
       const orderId = `ORD-${randomBytes(4).toString("hex").toUpperCase()}`;
       const createdOrder = await tx.order.create({

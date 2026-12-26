@@ -2,32 +2,125 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "@twiggy/db";
 import { DIET_TYPES, EvalTokenRequestSchema } from "@twiggy/shared";
-import { verifyUserToken } from "../lib/auth.js";
+import { parseCookies, serializeCookie } from "../lib/auth.js";
 import { AppError, commerceService } from "../services/commerce.js";
+
+const SESSION_COOKIE_NAME = "twiggy_session";
+const CSRF_COOKIE_NAME = "twiggy_csrf";
+const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 
 declare module "fastify" {
   interface FastifyRequest {
     userId?: string;
+    sessionId?: string;
+    csrfToken?: string;
+    authSource?: "bearer" | "cookie";
   }
+}
+
+function shouldUseSecureCookie(request: FastifyRequest): boolean {
+  if (request.headers["x-forwarded-proto"] === "https" || request.protocol === "https") {
+    return true;
+  }
+  return process.env.NODE_ENV === "production" && request.hostname !== "127.0.0.1";
+}
+
+function setSessionCookies(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  token: string,
+  csrfToken: string
+) {
+  const secure = shouldUseSecureCookie(request);
+  reply.header("Set-Cookie", [
+    serializeCookie(SESSION_COOKIE_NAME, token, {
+      httpOnly: true,
+      secure,
+      sameSite: "Lax",
+      path: "/",
+      maxAge: SESSION_MAX_AGE_SECONDS,
+    }),
+    serializeCookie(CSRF_COOKIE_NAME, csrfToken, {
+      httpOnly: false,
+      secure,
+      sameSite: "Lax",
+      path: "/",
+      maxAge: SESSION_MAX_AGE_SECONDS,
+    }),
+  ]);
+}
+
+function clearSessionCookies(request: FastifyRequest, reply: FastifyReply) {
+  const secure = shouldUseSecureCookie(request);
+  reply.header("Set-Cookie", [
+    serializeCookie(SESSION_COOKIE_NAME, "", {
+      httpOnly: true,
+      secure,
+      sameSite: "Lax",
+      path: "/",
+      maxAge: 0,
+    }),
+    serializeCookie(CSRF_COOKIE_NAME, "", {
+      httpOnly: false,
+      secure,
+      sameSite: "Lax",
+      path: "/",
+      maxAge: 0,
+    }),
+  ]);
 }
 
 export async function authenticateRequest(request: FastifyRequest, reply: FastifyReply) {
   const authHeader = request.headers.authorization;
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+  const cookies = parseCookies(request.headers.cookie);
+
+  let token = "";
+  let authSource: "bearer" | "cookie" = "bearer";
+
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    token = authHeader.slice("Bearer ".length).trim();
+    authSource = "bearer";
+  } else if (cookies[SESSION_COOKIE_NAME]) {
+    token = cookies[SESSION_COOKIE_NAME];
+    authSource = "cookie";
+  } else {
     return reply.status(401).send({
       error: "UNAUTHORIZED",
-      message: "Missing or invalid Authorization Bearer token",
+      message: "Missing authentication session cookie or Bearer token",
     });
   }
-  const token = authHeader.slice("Bearer ".length).trim();
+
   try {
-    const payload = await verifyUserToken(token);
-    request.userId = payload.sub;
-  } catch {
-    return reply.status(401).send({
-      error: "INVALID_TOKEN",
-      message: "Authentication token is invalid or expired",
-    });
+    const validated = await commerceService.validateSessionToken(token);
+    request.userId = validated.userId;
+    request.sessionId = validated.sessionId;
+    request.csrfToken = validated.csrfToken;
+    request.authSource = authSource;
+  } catch (err) {
+    const code = err instanceof AppError ? err.code : "INVALID_TOKEN";
+    const message = err instanceof AppError ? err.message : "Authentication token is invalid or expired";
+    return reply.status(401).send({ error: code, message });
+  }
+
+  // Enforce CSRF protection on all state-changing cookie-authenticated requests
+  const method = request.method.toUpperCase();
+  if (
+    authSource === "cookie" &&
+    (method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE")
+  ) {
+    const headerCsrf = request.headers["x-csrf-token"];
+    const cookieCsrf = cookies[CSRF_COOKIE_NAME];
+    if (
+      typeof headerCsrf !== "string" ||
+      !headerCsrf ||
+      headerCsrf !== cookieCsrf ||
+      headerCsrf !== request.csrfToken
+    ) {
+      return reply.status(403).send({
+        error: "CSRF_VALIDATION_FAILED",
+        message: "Missing or invalid X-CSRF-Token for cookie-authenticated state mutation",
+      });
+    }
   }
 }
 
@@ -38,7 +131,7 @@ export async function registerCommerceRoutes(app: FastifyInstance) {
     timestamp: new Date().toISOString(),
   }));
 
-  // Auth: Register
+  // Auth: Register (sets HttpOnly cookie session + CSRF token without exposing JWT to browser JS)
   app.post("/api/auth/register", async (request, reply) => {
     const body = z
       .object({
@@ -54,21 +147,44 @@ export async function registerCommerceRoutes(app: FastifyInstance) {
       })
       .parse(request.body);
     const result = await commerceService.registerUser(body);
-    return reply.status(201).send(result);
+    setSessionCookies(request, reply, result.token, result.csrfToken);
+    return reply.status(201).send({
+      authenticated: true,
+      csrfToken: result.csrfToken,
+      user: result.user,
+    });
   });
 
-  // Auth: Login
-  app.post("/api/auth/login", async (request) => {
+  // Auth: Login (sets HttpOnly cookie session + CSRF token without exposing JWT to browser JS)
+  app.post("/api/auth/login", async (request, reply) => {
     const body = z
       .object({
         email: z.string().email(),
         password: z.string().min(1),
       })
       .parse(request.body);
-    return commerceService.loginUser(body);
+    const result = await commerceService.loginUser(body);
+    setSessionCookies(request, reply, result.token, result.csrfToken);
+    return {
+      authenticated: true,
+      csrfToken: result.csrfToken,
+      user: result.user,
+    };
   });
 
-  // Mandatory Evaluation Endpoint
+  // Auth: Browser Quick-Profile isolated session (HttpOnly cookie, zero JS token exposure)
+  app.post("/api/auth/eval-session", async (request, reply) => {
+    const body = EvalTokenRequestSchema.parse(request.body);
+    const result = await commerceService.createEvalUser(body);
+    setSessionCookies(request, reply, result.token, result.csrfToken);
+    return reply.status(201).send({
+      authenticated: true,
+      csrfToken: result.csrfToken,
+      user: result.user,
+    });
+  });
+
+  // Mandatory Evaluation Endpoint (external MCP clients & automated evaluators using Bearer token)
   app.post("/api/eval/token", async (request, reply) => {
     const body = EvalTokenRequestSchema.parse(request.body);
     const result = await commerceService.createEvalUser(body);
@@ -78,6 +194,23 @@ export async function registerCommerceRoutes(app: FastifyInstance) {
   // Authenticated routes
   app.register(async (authed) => {
     authed.addHook("preHandler", authenticateRequest);
+
+    authed.get("/api/auth/session", async (request) => {
+      const user = await commerceService.getProfile(request.userId!);
+      return {
+        authenticated: true,
+        csrfToken: request.csrfToken,
+        user,
+      };
+    });
+
+    authed.post("/api/auth/logout", async (request, reply) => {
+      if (request.sessionId && request.userId) {
+        await commerceService.revokeSession(request.sessionId, request.userId);
+      }
+      clearSessionCookies(request, reply);
+      return { loggedOut: true };
+    });
 
     authed.get("/api/profile", async (request) => {
       return commerceService.getProfile(request.userId!);
@@ -188,6 +321,16 @@ export async function registerCommerceRoutes(app: FastifyInstance) {
         })
         .parse(request.body ?? {});
       return commerceService.previewOrder(request.userId!, body);
+    });
+
+    authed.post("/api/orders/confirmations/:confirmationId/approve", async (request) => {
+      const params = z.object({ confirmationId: z.string().min(1) }).parse(request.params);
+      const body = z
+        .object({
+          highValueConfirmed: z.boolean().optional(),
+        })
+        .parse(request.body ?? {});
+      return commerceService.approveConfirmation(request.userId!, params.confirmationId, body);
     });
 
     authed.post("/api/orders", async (request, reply) => {

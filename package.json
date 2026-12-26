@@ -13,7 +13,9 @@
     "db:push": "npm run db:push --workspace=@twiggy/db",
     "db:seed": "npm run db:seed --workspace=@twiggy/db",
     "test": "vitest run",
-    "eval": "npx tsx scripts/evaluate.ts"
+    "typecheck": "tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p packages/db/tsconfig.json && tsc --noEmit -p packages/mcp/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
+    "eval": "npx tsx scripts/evaluate.ts",
+    "eval:llm": "REQUIRE_LLM=true npx tsx scripts/evaluate.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

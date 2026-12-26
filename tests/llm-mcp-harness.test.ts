@@ -208,6 +208,7 @@ describe("Vercel AI SDK LLM-to-MCP Tool Loop Harness", () => {
 
     expect(turn1.mode).toBe("llm");
     expect(turn1.provider).toBe("openai");
+    expect(turn1.model).toBe("gpt-4o-mini");
     expect(turn1.traces.map((t) => t.tool)).toEqual([
       "search_restaurants",
       "get_menu",
@@ -221,8 +222,41 @@ describe("Vercel AI SDK LLM-to-MCP Tool Loop Harness", () => {
     const ordersAfterTurn1 = await prisma.order.findMany({ where: { userId: profile.id } });
     expect(ordersAfterTurn1.length).toBe(0);
 
-    // Turn 2: explicit user confirmation triggers place_order via LLM tool call
-    const turn2 = await runGenieTurn({
+    // AI cannot approve or place order before server-side user approval
+    const turn2BeforeApproval = await runGenieTurn({
+      token,
+      profile,
+      messages: [
+        { role: "user", content: "Order vegetarian food under 300 in Bengaluru" },
+        { role: "assistant", content: turn1.text },
+        { role: "user", content: "Confirm" },
+      ],
+      pendingConfirmationId: previewId,
+      callbacks: {
+        onToolStart: () => {},
+        onToolResult: () => {},
+        onTextDelta: () => {},
+        onCards: () => {},
+        onCartUpdate: () => {},
+        onPreviewUpdate: () => {},
+      },
+    });
+    expect(
+      turn2BeforeApproval.traces.some(
+        (t) => t.tool === "place_order" && t.isError && (t.result as Record<string, unknown>).error === "APPROVAL_REQUIRED"
+      )
+    ).toBe(true);
+    expect((await prisma.order.findMany({ where: { userId: profile.id } })).length).toBe(0);
+
+    // Explicit authenticated user approval unlocks Turn 3 placement
+    const apprRes = await fetch(`${apiBaseUrl}/api/orders/confirmations/${previewId}/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({}),
+    });
+    expect(apprRes.status).toBe(200);
+
+    const turn3 = await runGenieTurn({
       token,
       profile,
       messages: [
@@ -241,10 +275,10 @@ describe("Vercel AI SDK LLM-to-MCP Tool Loop Harness", () => {
       },
     });
 
-    expect(turn2.mode).toBe("llm");
-    expect(turn2.traces.some((t) => t.tool === "place_order" && !t.isError)).toBe(true);
-    const ordersAfterTurn2 = await prisma.order.findMany({ where: { userId: profile.id } });
-    expect(ordersAfterTurn2.length).toBe(1);
-    expect(ordersAfterTurn2[0].status).toBe("PLACED");
+    expect(turn3.mode).toBe("llm");
+    expect(turn3.traces.some((t) => t.tool === "place_order" && !t.isError)).toBe(true);
+    const ordersAfterTurn3 = await prisma.order.findMany({ where: { userId: profile.id } });
+    expect(ordersAfterTurn3.length).toBe(1);
+    expect(ordersAfterTurn3[0].status).toBe("PLACED");
   });
 });

@@ -222,6 +222,9 @@ export function createTwiggyMcpServer(userId: string, backend: CommerceBackend):
       outputSchema: {
         confirmationId: z.string(),
         expiresAt: z.string(),
+        approvalStatus: z.string(),
+        requiresApproval: z.boolean(),
+        approvalEndpoint: z.string(),
         restaurant: z.record(z.unknown()),
         items: z.array(z.record(z.unknown())),
         subtotal: z.number(),
@@ -249,7 +252,7 @@ export function createTwiggyMcpServer(userId: string, backend: CommerceBackend):
     {
       title: "Place Order",
       description:
-        "Place an order using a valid confirmationId from preview_order. Only call after explicit user confirmation.",
+        "Place an order using an explicitly approved confirmationId from preview_order. The authenticated user must approve the confirmation via POST /api/orders/confirmations/:confirmationId/approve (or UI Approve button) first; AI text cannot approve orders.",
       inputSchema: {
         confirmationId: z.string().min(1).describe("Cryptographic confirmationId returned by preview_order"),
         highValueConfirmed: z

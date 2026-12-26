@@ -63,6 +63,7 @@ interface CartState {
 interface PreviewState {
   confirmationId: string;
   expiresAt: string;
+  approvalStatus?: "PENDING" | "APPROVED";
   total: number;
   etaMinutes: number;
   requiresHighValueAck: boolean;
@@ -94,7 +95,9 @@ interface ConversationSummary {
 }
 
 export default function HomePage() {
-  const [token, setToken] = useState<string | null>(null);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [csrfToken, setCsrfToken] = useState<string>("");
   const [profile, setProfile] = useState<ProfileState | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeConvoId, setActiveConvoId] = useState<string | null>(null);
@@ -135,12 +138,14 @@ export default function HomePage() {
 
   const authedFetch = useCallback(
     async (path: string, init?: RequestInit) => {
-      if (!token) throw new Error("Not authenticated");
+      const method = (init?.method || "GET").toUpperCase();
+      const needsCsrf = method !== "GET" && method !== "HEAD";
       const res = await fetch(`${API_URL}${path}`, {
         ...init,
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          ...(needsCsrf && csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
           ...(init?.headers || {}),
         },
       });
@@ -150,11 +155,11 @@ export default function HomePage() {
       }
       return data;
     },
-    [token]
+    [csrfToken]
   );
 
   const refreshWorkspace = useCallback(async () => {
-    if (!token) return;
+    if (!authenticated) return;
     try {
       const [p, c, o, convs] = await Promise.all([
         authedFetch("/api/profile"),
@@ -167,30 +172,40 @@ export default function HomePage() {
       setOrders(o.orders || []);
       setConversations(convs.conversations || []);
     } catch {
-      // Token may have expired
+      // Session may have expired
     }
-  }, [token, authedFetch]);
+  }, [authenticated, authedFetch]);
 
   useEffect(() => {
-    const saved = localStorage.getItem("twiggy_token");
-    if (saved) setToken(saved);
+    fetch(`${API_URL}/api/auth/session`, { credentials: "include" })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data?.authenticated) {
+          setCsrfToken(String(data.csrfToken || ""));
+          setProfile(data.user || null);
+          setAuthenticated(true);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setAuthChecking(false));
   }, []);
 
   useEffect(() => {
-    if (token) {
+    if (authenticated) {
       refreshWorkspace();
     }
-  }, [token, refreshWorkspace]);
+  }, [authenticated, refreshWorkspace]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!authenticated) return;
     const interval = setInterval(() => {
       authedFetch("/api/orders")
         .then((o) => setOrders(o.orders || []))
         .catch(() => {});
     }, 6000);
     return () => clearInterval(interval);
-  }, [token, authedFetch]);
+  }, [authenticated, authedFetch]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -200,10 +215,11 @@ export default function HomePage() {
     e.preventDefault();
     setAuthError(null);
     try {
-      let receivedToken = "";
+      let data: { authenticated?: boolean; csrfToken?: string; user?: ProfileState; message?: string };
       if (authMode === "eval") {
-        const res = await fetch(`${API_URL}/api/eval/token`, {
+        const res = await fetch(`${API_URL}/api/auth/eval-session`, {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             diet,
@@ -215,12 +231,12 @@ export default function HomePage() {
             budget: Number(budget) || 500,
           }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.message || "Failed to create eval token");
-        receivedToken = data.token;
+        data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Failed to create isolated session");
       } else if (authMode === "register") {
         const res = await fetch(`${API_URL}/api/auth/register`, {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email,
@@ -235,22 +251,22 @@ export default function HomePage() {
             defaultBudget: Number(budget) || 500,
           }),
         });
-        const data = await res.json();
+        data = await res.json();
         if (!res.ok) throw new Error(data.message || "Registration failed");
-        receivedToken = data.token;
       } else {
         const res = await fetch(`${API_URL}/api/auth/login`, {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email, password }),
         });
-        const data = await res.json();
+        data = await res.json();
         if (!res.ok) throw new Error(data.message || "Login failed");
-        receivedToken = data.token;
       }
 
-      localStorage.setItem("twiggy_token", receivedToken);
-      setToken(receivedToken);
+      setCsrfToken(String(data.csrfToken || ""));
+      setProfile(data.user || null);
+      setAuthenticated(true);
       setMessages([]);
       setPreview(null);
     } catch (err) {
@@ -258,9 +274,22 @@ export default function HomePage() {
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem("twiggy_token");
-    setToken(null);
+  const handleLogout = async () => {
+    try {
+      await fetch(`${API_URL}/api/auth/logout`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+        },
+        body: JSON.stringify({}),
+      });
+    } catch {
+      // Clear local state regardless
+    }
+    setAuthenticated(false);
+    setCsrfToken("");
     setProfile(null);
     setMessages([]);
     setCart({ items: [], subtotal: 0, tax: 0, deliveryFee: 0, total: 0, etaMinutes: 0 });
@@ -276,7 +305,7 @@ export default function HomePage() {
 
   const sendMessage = async (textOverride?: string) => {
     const content = (textOverride ?? input).trim();
-    if (!content || !token || isStreaming) return;
+    if (!content || !authenticated || isStreaming) return;
 
     if (!textOverride) setInput("");
     setStatusMessage(null);
@@ -328,9 +357,10 @@ export default function HomePage() {
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
         },
         body: JSON.stringify({
           messages: historyForApi,
@@ -473,6 +503,23 @@ export default function HomePage() {
     }
   };
 
+  const handleApproveOrder = async () => {
+    if (!preview) return;
+    try {
+      setStatusMessage(null);
+      await authedFetch(`/api/orders/confirmations/${preview.confirmationId}/approve`, {
+        method: "POST",
+        body: JSON.stringify({
+          highValueConfirmed: preview.requiresHighValueAck ? highValueAckChecked : undefined,
+        }),
+      });
+      setPreview((prev) => (prev ? { ...prev, approvalStatus: "APPROVED" } : prev));
+      setStatusMessage("Order preview approved. Ready to place order.");
+    } catch (err) {
+      setStatusMessage(err instanceof Error ? err.message : "Approval failed");
+    }
+  };
+
   const handlePlaceOrder = async () => {
     if (!preview) return;
     try {
@@ -507,7 +554,15 @@ export default function HomePage() {
     }
   };
 
-  if (!token) {
+  if (authChecking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-zinc-950 text-zinc-400 text-sm">
+        Restoring secure session…
+      </div>
+    );
+  }
+
+  if (!authenticated) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-b from-zinc-950 via-zinc-950 to-zinc-900">
         <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-surface p-6 shadow-2xl space-y-6">
@@ -1045,8 +1100,19 @@ export default function HomePage() {
                   </button>
                 ) : (
                   <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
-                      <CheckCircle2 className="w-4 h-4" /> Order Preview Ready
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                        <CheckCircle2 className="w-4 h-4" /> Order Preview Ready
+                      </div>
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                          preview.approvalStatus === "APPROVED"
+                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                            : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                        }`}
+                      >
+                        {preview.approvalStatus === "APPROVED" ? "APPROVED" : "PENDING APPROVAL"}
+                      </span>
                     </div>
                     <p className="text-[11px] font-mono text-zinc-300 break-all">
                       ID: {preview.confirmationId.slice(0, 18)}…
@@ -1068,13 +1134,23 @@ export default function HomePage() {
                       </label>
                     )}
 
-                    <button
-                      onClick={handlePlaceOrder}
-                      disabled={preview.requiresHighValueAck && !highValueAckChecked}
-                      className="w-full py-2.5 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-40 text-white text-xs font-semibold transition-colors"
-                    >
-                      Confirm & Place Order (₹{preview.total})
-                    </button>
+                    {preview.approvalStatus !== "APPROVED" ? (
+                      <button
+                        onClick={handleApproveOrder}
+                        disabled={preview.requiresHighValueAck && !highValueAckChecked}
+                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold transition-colors"
+                      >
+                        Approve Order (₹{preview.total})
+                      </button>
+                    ) : (
+                      <button
+                        onClick={handlePlaceOrder}
+                        disabled={preview.requiresHighValueAck && !highValueAckChecked}
+                        className="w-full py-2.5 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-40 text-white text-xs font-semibold transition-colors"
+                      >
+                        Confirm & Place Order (₹{preview.total})
+                      </button>
+                    )}
                   </div>
                 )}
               </>

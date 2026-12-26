@@ -16,10 +16,10 @@
 
 ## Live 3-Minute Walkthrough
 
-### [0:00 – 0:25] 1. Isolated Profile Onboarding (`/api/eval/token`)
+### [0:00 – 0:25] 1. Isolated Profile Onboarding (`/api/auth/eval-session`)
 - Select **Quick Profile**: Diet = `Vegetarian`, City = `Bengaluru`, Allergens = `peanut`, Budget = `500`.
 - Highlight the green `veg` badge and red `no peanut` allergen guardrails in the bottom-left profile card.
-- **Talking point**: Every profile gets an isolated per-user JWT Bearer token used identically by the Web UI and external MCP clients at `POST /mcp`.
+- **Talking point**: Browser sessions use PostgreSQL-backed `HttpOnly`, `SameSite=Lax` cookies with `X-CSRF-Token` protection (zero JWT in `localStorage`), while external MCP clients use per-user Bearer tokens from `POST /api/eval/token` against `POST /mcp`.
 
 ### [0:25 – 0:55] 2. Complex Natural-Language Request + Restaurant & Dish Discovery
 - Enter prompt:
@@ -41,11 +41,12 @@
   > `Make it two`
 - Point out the immediate live **Right Sidebar Cart** update (`Qty: 2`, updated GST, delivery fee, and total).
 
-### [1:55 – 2:30] 5. Explicit Order Confirmation & Atomic Placement
-- Click **Confirm & Place Order** (or reply `Confirm`).
-- Explain the two-phase confirmation security boundary:
-  - `preview_order` binds `confirmationId` to `(userId, cartId, cartVersion, total)` with a 5-minute TTL.
-  - `place_order` consumes it atomically inside a PostgreSQL transaction (`requiresHighValueAck` enforced > ₹2,000), preventing replays, post-preview tampering, and concurrent double-orders.
+### [1:55 – 2:30] 5. Explicit Two-Step Order Approval & Atomic Placement
+- In the Live Cart preview card (showing `PENDING APPROVAL`), click **Approve Order** (`POST /api/orders/confirmations/:id/approve`), verify the status switches to `APPROVED`, then click **Confirm & Place Order**.
+- Explain the hardened confirmation security boundary:
+  - `preview_order` binds `confirmationId` to `(userId, cartId, cartVersion, total)` with `approvedAt = null` and a 5-minute TTL.
+  - `place_order` rejects unapproved confirmations (`APPROVAL_REQUIRED`) so AI chat statements like "user confirmed" can never approve an order.
+  - Approved confirmations are consumed atomically inside a PostgreSQL transaction (`requiresHighValueAck` + `highValueApproved` enforced > ₹2,000), preventing replays, post-preview tampering, and concurrent double-orders.
 
 ### [2:30 – 3:00] 6. Live Order Tracking & Judge Q&A Readiness
 - Observe `ORD-...` appear in **Order History** with status `PLACED` (progressing automatically through `ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`).

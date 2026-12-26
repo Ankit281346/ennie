@@ -5,13 +5,33 @@ export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
   const authHeader = req.headers.get("authorization");
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return new Response(JSON.stringify({ error: "Missing Bearer token" }), {
+  const cookieToken = req.cookies.get("twiggy_session")?.value;
+  let token = "";
+
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    token = authHeader.slice("Bearer ".length).trim();
+  } else if (cookieToken) {
+    const cookieCsrf = req.cookies.get("twiggy_csrf")?.value;
+    const headerCsrf = req.headers.get("x-csrf-token");
+    if (!cookieCsrf || !headerCsrf || headerCsrf !== cookieCsrf) {
+      return new Response(
+        JSON.stringify({
+          error: "CSRF_VALIDATION_FAILED",
+          message: "Missing or invalid X-CSRF-Token header",
+        }),
+        {
+          status: 403,
+          headers: { "Content-Type": "application/json" },
+        }
+      );
+    }
+    token = cookieToken;
+  } else {
+    return new Response(JSON.stringify({ error: "Missing session cookie or Bearer token" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },
     });
   }
-  const token = authHeader.slice("Bearer ".length).trim();
 
   const body = (await req.json()) as {
     messages: Array<{ role: "user" | "assistant"; content: string }>;

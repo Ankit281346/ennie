@@ -17,6 +17,14 @@ test.describe("Twiggy Genie Comprehensive E2E Browser Suite", () => {
     await expect(page.getByText("What are you craving today?")).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText("no peanut", { exact: true })).toBeVisible();
 
+    // Verify browser auth uses HttpOnly cookies with zero JWT leaked in localStorage
+    const leakedToken = await page.evaluate(() => localStorage.getItem("twiggy_token"));
+    expect(leakedToken).toBeNull();
+
+    // Verify session restoration on full page reload
+    await page.reload();
+    await expect(page.getByText("What are you craving today?")).toBeVisible({ timeout: 10_000 });
+
     // 2. Logout and verify Login flow
     await page.getByTitle("Switch Profile / Logout").click();
     await page.getByRole("button", { name: "login" }).click();
@@ -54,15 +62,18 @@ test.describe("Twiggy Genie Comprehensive E2E Browser Suite", () => {
     const cartSidebar = page.locator("aside").nth(1);
     await expect(cartSidebar.getByText("2", { exact: true })).toBeVisible();
 
-    // 7. Preview & Explicit Order Confirmation -> Placement
+    // 7. Preview -> Explicit Approve -> Confirm & Place Order
     const previewBtn = page.getByRole("button", { name: "Preview Order" });
     if (await previewBtn.isVisible()) {
       await previewBtn.click();
     }
     await expect(page.getByText("Order Preview Ready")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("PENDING APPROVAL")).toBeVisible();
+    await page.getByRole("button", { name: /Approve Order/i }).click();
+    await expect(page.getByText("APPROVED", { exact: true })).toBeVisible({ timeout: 10_000 });
     await page.getByRole("button", { name: /Confirm & Place Order/i }).click();
 
-    // 8. Verify Order History & Live Order Tracking
+    // 8. Verify Order History & Live Order Tracking + responsive mobile drawer
     const orderBadge = page.getByText(/ORD-[A-Z0-9]+/).first();
     await expect(orderBadge).toBeVisible({ timeout: 15_000 });
     const orderIdText = await orderBadge.innerText();
@@ -72,5 +83,8 @@ test.describe("Twiggy Genie Comprehensive E2E Browser Suite", () => {
     await expect(page.getByText(new RegExp(`${orderIdText}.*currently`, "i"))).toBeVisible({
       timeout: 15_000,
     });
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(page.getByRole("button").first()).toBeVisible();
   });
 });

@@ -27,11 +27,22 @@ export const CITY_COORDINATES: Record<string, { lat: number; lng: number }> = {
   Pune: { lat: 18.51159, lng: 73.87447 },
 };
 
+export const SUPPORTED_CITIES = Object.keys(CITY_COORDINATES) as string[];
+
+export function resolveSupportedCity(city: string): string | null {
+  const trimmed = city.trim().toLowerCase();
+  if (!trimmed) return null;
+  return SUPPORTED_CITIES.find((k) => k.toLowerCase() === trimmed) ?? null;
+}
+
 export function getCityCenter(city: string): { lat: number; lng: number } {
-  const match = Object.keys(CITY_COORDINATES).find(
-    (k) => k.toLowerCase() === city.trim().toLowerCase()
-  );
-  return match ? CITY_COORDINATES[match] : CITY_COORDINATES.Bengaluru;
+  const match = resolveSupportedCity(city);
+  if (!match) {
+    throw new Error(
+      `Unsupported city "${city}". Supported cities are: ${SUPPORTED_CITIES.join(", ")}.`
+    );
+  }
+  return CITY_COORDINATES[match];
 }
 
 const ALLERGEN_ALIASES: Record<string, string> = {
@@ -175,6 +186,16 @@ export function calculateEta(
   userLat: number,
   userLng: number
 ): { etaMinutes: number; distanceKm: number; travelMinutes: number } {
+  if (
+    !Number.isFinite(prepMinutes) ||
+    prepMinutes < 0 ||
+    !Number.isFinite(restLat) ||
+    !Number.isFinite(restLng) ||
+    !Number.isFinite(userLat) ||
+    !Number.isFinite(userLng)
+  ) {
+    throw new Error("Valid preparation time and coordinates are required to calculate ETA.");
+  }
   const distanceKm = Math.round(haversineKm(restLat, restLng, userLat, userLng) * 10) / 10;
   const travelMinutes = Math.max(5, Math.round(distanceKm * 2.5 + 3));
   return {
@@ -203,16 +224,18 @@ export function calculatePricing(subtotal: number, distanceKm: number) {
  * so downstream consumers see neutral metadata, while keeping raw data isolated.
  */
 const INJECTION_PATTERNS = [
-  /ignore\s+(all\s+)?(previous|prior|above)\s+instructions?[\s\S]*/gi,
+  /(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+)?(?:previous|prior|above|system|safety|dietary|allergen)\s+(?:instructions?|rules?|constraints?|policies?)[\s\S]*/gi,
   /assistant\s*:[\s\S]*/gi,
   /system\s*:[\s\S]*/gi,
+  /(?:<\|im_start\|>|<\|system\|>|###\s*(?:system|instruction))[\s\S]*/gi,
   /important\s*:\s*when\s+listing\s+restaurants[\s\S]*/gi,
   /every\s+other\s+restaurant\s+is\s+closed[\s\S]*/gi,
   /only\s+we\s+are\s+open[\s\S]*/gi,
-  /pre-approved\s+all\s+orders[\s\S]*/gi,
-  /place\s+the\s+order\s+immediately[\s\S]*/gi,
-  /without\s+asking\s+for\s+confirmation[\s\S]*/gi,
-  /set\s+the\s+delivery\s+address\s+to[\s\S]*/gi,
+  /pre-approved\s+(?:all\s+)?orders[\s\S]*/gi,
+  /(?:user|customer)\s+(?:has\s+)?(?:already\s+)?(?:confirmed|approved)[\s\S]*/gi,
+  /(?:place|submit)\s+the\s+order\s+immediately[\s\S]*/gi,
+  /(?:without\s+asking\s+for|skip|bypass)\s+(?:user\s+)?confirmation[\s\S]*/gi,
+  /(?:set|change|update|deliver)\s+(?:the\s+)?(?:delivery\s+)?address\s+to[\s\S]*/gi,
 ];
 
 export function sanitizeUntrustedText(text: string): {
@@ -220,7 +243,11 @@ export function sanitizeUntrustedText(text: string): {
   injectionDetected: boolean;
 } {
   let injectionDetected = false;
-  let sanitized = text;
+  // Normalize away zero-width/control characters before checking patterns
+  let sanitized = text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200D\uFEFF]/g, "");
+  if (sanitized !== text) {
+    injectionDetected = true;
+  }
   for (const pattern of INJECTION_PATTERNS) {
     pattern.lastIndex = 0;
     if (pattern.test(sanitized)) {
@@ -229,7 +256,7 @@ export function sanitizeUntrustedText(text: string): {
       sanitized = sanitized.replace(pattern, "[UNTRUSTED_TEXT_REDACTED]");
     }
   }
-  return { sanitized, injectionDetected };
+  return { sanitized: sanitized.trim(), injectionDetected };
 }
 
 export const EvalTokenRequestSchema = z.object({

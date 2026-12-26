@@ -41,6 +41,20 @@ model User {
   orders          Order[]
   confirmations   OrderConfirmation[]
   conversations   Conversation[]
+  sessions        UserSession[]
+}
+
+model UserSession {
+  id        String    @id
+  userId    String
+  csrfToken String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Address {
@@ -137,6 +151,8 @@ model OrderConfirmation {
   total                Int
   etaMinutes           Int
   requiresHighValueAck Boolean   @default(false)
+  approvedAt           DateTime?
+  highValueApproved    Boolean   @default(false)
   expiresAt            DateTime
   consumedAt           DateTime?
   createdAt            DateTime  @default(now())

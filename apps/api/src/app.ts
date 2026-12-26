@@ -11,9 +11,9 @@ export async function buildApp() {
   });
 
   await app.register(cors, {
-    origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(",") : true,
+    origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(",") : ["http://localhost:3000", "http://127.0.0.1:3000"],
     credentials: true,
-    allowedHeaders: ["Content-Type", "Authorization", "mcp-session-id", "Accept"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-CSRF-Token", "mcp-session-id", "Accept"],
     exposedHeaders: ["mcp-session-id"],
   });
 

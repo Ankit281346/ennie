@@ -306,7 +306,7 @@ SECURITY & SAFETY RULES (NON-NEGOTIABLE):
       callMcpTool,
       callbacks,
     });
-    for (const chunk of text.match(/.{1,24}/g) ?? [text]) {
+    for (const chunk of text.match(/[\s\S]{1,24}/g) ?? [text]) {
       callbacks.onTextDelta(chunk);
     }
     return {

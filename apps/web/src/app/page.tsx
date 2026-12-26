@@ -96,6 +96,36 @@ interface ConversationSummary {
   title: string;
 }
 
+function renderFormattedText(text: string) {
+  return text.split("\n").map((line, lineIdx) => {
+    const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+    return (
+      <span key={lineIdx} className="block min-h-[1em]">
+        {parts.map((part, idx) => {
+          if (part.startsWith("**") && part.endsWith("**")) {
+            return (
+              <strong key={idx} className="font-semibold">
+                {part.slice(2, -2)}
+              </strong>
+            );
+          }
+          if (part.startsWith("`") && part.endsWith("`")) {
+            return (
+              <code
+                key={idx}
+                className="font-mono text-[12px] px-1.5 py-0.5 rounded bg-surfaceLow border border-surfaceBorder"
+              >
+                {part.slice(1, -1)}
+              </code>
+            );
+          }
+          return <span key={idx}>{part}</span>;
+        })}
+      </span>
+    );
+  });
+}
+
 export default function HomePage() {
   const [authenticated, setAuthenticated] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
@@ -120,7 +150,7 @@ export default function HomePage() {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [engineInfo, setEngineInfo] = useState<{ mode: string; provider: string } | null>(null);
-  const [isDark, setIsDark] = useState(true);
+  const [isDark, setIsDark] = useState(false);
 
   const toggleTheme = () => {
     const next = !isDark;
@@ -746,12 +776,12 @@ export default function HomePage() {
         </button>
       </header>
 
-      <div className="flex-1 flex min-h-0 relative">
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[240px_1fr_360px] min-h-0 relative">
         {/* LEFT SIDEBAR */}
         <aside
           className={`${
-            leftOpen ? "fixed inset-y-0 left-0 z-40 flex" : "hidden"
-          } lg:static lg:flex w-64 xl:w-72 flex-col border-r border-surfaceBorder bg-surfaceLow shrink-0`}
+            leftOpen ? "fixed inset-y-0 left-0 z-40 flex w-64" : "hidden"
+          } lg:static lg:flex lg:w-full flex-col border-r border-surfaceBorder bg-surfaceLow shrink-0 min-h-0`}
         >
           <div className="p-4 border-b border-surfaceBorder flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -759,14 +789,14 @@ export default function HomePage() {
                 <Sparkles className="w-4 h-4" />
               </div>
               <div>
-                <h1 className="font-headline text-sm font-bold tracking-tight leading-none">
+                <h1 className="font-headline text-[15px] font-semibold tracking-tight leading-none text-foreground">
                   Twiggy Genie
                 </h1>
                 <p className="text-[11px] font-mono text-mutedFg mt-0.5">
                   {engineInfo
                     ? engineInfo.mode === "llm"
                       ? `LLM (${engineInfo.provider})`
-                      : "MCP v1.0 · Rule"
+                      : "MCP v1.0"
                     : "MCP v1.0"}
                 </p>
               </div>
@@ -776,26 +806,43 @@ export default function HomePage() {
             </button>
           </div>
 
-          <div className="p-3">
+          <div className="p-3 space-y-1.5">
             <button
+              type="button"
               onClick={startNewConversation}
-              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-sm bg-surface hover:bg-surfaceHover border border-surfaceBorder text-xs font-semibold transition-colors"
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-sm bg-surface border border-surfaceBorder text-accent text-xs font-semibold hover:bg-surfaceHover transition-colors"
             >
-              <Plus className="w-4 h-4 text-accent" /> New Conversation
+              <span className="flex items-center gap-2">
+                <MessageSquare className="w-4 h-4" />
+                Genie Chat
+              </span>
+              <Plus className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-3 space-y-5">
+          <div className="flex-1 overflow-y-auto px-3 space-y-4">
+            {/* Memory Hint */}
+            <div className="bg-surface border border-surfaceBorder rounded-md p-2.5 space-y-1">
+              <span className="text-[10px] font-semibold tracking-wider text-mutedFg uppercase">
+                Recent Memory
+              </span>
+              <p className="text-[11px] text-foreground leading-relaxed">
+                {profile?.defaultAddress?.city
+                  ? `Active city: ${profile.defaultAddress.city} · Budget ₹${profile.defaultBudget}.`
+                  : "Safe restaurants filtered automatically."}
+              </p>
+            </div>
+
             {/* Recent Conversations */}
             <div>
-              <h2 className="px-2 text-[11px] font-semibold uppercase tracking-wider text-mutedFg mb-2">
+              <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-mutedFg mb-1.5">
                 Recent Chats
               </h2>
               {conversations.length === 0 ? (
-                <p className="px-2 text-xs text-mutedFg">No conversations yet</p>
+                <p className="px-1 text-xs text-mutedFg">No conversations yet</p>
               ) : (
                 <div className="space-y-1">
-                  {conversations.slice(0, 8).map((c) => (
+                  {conversations.slice(0, 6).map((c) => (
                     <button
                       key={c.id}
                       onClick={async () => {
@@ -811,7 +858,7 @@ export default function HomePage() {
                         );
                         setLeftOpen(false);
                       }}
-                      className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-sm text-xs text-left truncate transition-colors ${
+                      className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-sm text-xs text-left truncate transition-colors ${
                         activeConvoId === c.id
                           ? "bg-surface border border-surfaceBorder text-accent font-medium"
                           : "text-mutedFg hover:bg-surface hover:text-foreground"
@@ -827,9 +874,9 @@ export default function HomePage() {
 
             {/* Order History */}
             <div>
-              <div className="px-2 flex items-center justify-between mb-2">
+              <div className="px-1 flex items-center justify-between mb-1.5">
                 <h2 className="text-[11px] font-semibold uppercase tracking-wider text-mutedFg">
-                  Live Order History
+                  Live Order
                 </h2>
                 {orders.some((o) => o.status !== "DELIVERED" && o.status !== "CANCELLED") && (
                   <span
@@ -840,7 +887,7 @@ export default function HomePage() {
                 )}
               </div>
               {orders.length === 0 ? (
-                <p className="px-2 text-xs text-mutedFg">No orders placed yet</p>
+                <p className="px-1 text-xs text-mutedFg">No orders placed yet</p>
               ) : (
                 <div className="space-y-2">
                   {orders.slice(0, 5).map((o) => (
@@ -882,10 +929,10 @@ export default function HomePage() {
 
           {/* User Profile */}
           {profile && (
-            <div className="p-3 border-t border-surfaceBorder bg-surface space-y-2">
+            <div className="p-3 border-t border-surfaceBorder bg-surfaceLow space-y-1.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-7 h-7 rounded-full bg-surfaceLow border border-surfaceBorder flex items-center justify-center shrink-0">
+                  <div className="w-7 h-7 rounded-full bg-surface border border-surfaceBorder flex items-center justify-center shrink-0">
                     <UserIcon className="w-3.5 h-3.5 text-mutedFg" />
                   </div>
                   <div className="min-w-0">
@@ -908,7 +955,7 @@ export default function HomePage() {
                   <LogOut className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-1 pt-0.5">
                 <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-safe-bg text-safe-fg">
                   {profile.diet}
                 </span>
@@ -926,11 +973,11 @@ export default function HomePage() {
         </aside>
 
         {/* MAIN CHAT */}
-        <main className="flex-1 flex flex-col min-w-0 bg-background">
+        <main className="flex-1 flex flex-col min-w-0 bg-background min-h-0">
           {/* Desktop Workbench Header */}
           <header className="hidden lg:flex h-14 px-6 border-b border-surfaceBorder bg-surface items-center justify-between gap-4 shrink-0">
             <div className="flex items-center gap-3">
-              <h2 className="font-headline text-base font-semibold tracking-tight text-foreground">
+              <h2 className="font-headline text-[18px] font-semibold tracking-tight text-foreground">
                 Genie Workbench
               </h2>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-safe-bg text-safe-fg text-[11px] font-semibold">
@@ -939,8 +986,8 @@ export default function HomePage() {
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[11px] text-mutedFg bg-surfaceLow border border-surfaceBorder px-2.5 py-1 rounded-sm">
-                POST /mcp · Session Protected
+              <span className="font-mono text-[12px] text-[var(--tertiary)] bg-surfaceLow border border-surfaceBorder px-2.5 py-1 rounded-sm">
+                POST /mcp · Session Cookie + CSRF
               </span>
               <button
                 type="button"
@@ -953,7 +1000,7 @@ export default function HomePage() {
             </div>
           </header>
 
-          <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
             {messages.length === 0 ? (
               <div className="max-w-2xl mx-auto mt-10 space-y-8">
                 <div className="space-y-3 text-center">
@@ -976,7 +1023,7 @@ export default function HomePage() {
                     <button
                       key={prompt}
                       onClick={() => sendMessage(prompt)}
-                      className="text-left p-4 rounded-md border border-surfaceBorder bg-surface hover:bg-surfaceHover transition-all text-xs leading-relaxed text-foreground"
+                      className="text-left p-4 rounded-md border border-surfaceBorder bg-surface hover:bg-surfaceLow transition-all text-xs leading-relaxed text-foreground"
                     >
                       “{prompt}”
                     </button>
@@ -988,20 +1035,10 @@ export default function HomePage() {
                 {messages.map((m) => (
                   <div
                     key={m.id}
-                    className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
+                    className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"} gap-2`}
                   >
-                    <div
-                      className={`max-w-[85%] rounded-md px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
-                        m.role === "user"
-                          ? "bg-accent text-white"
-                          : "bg-surface border border-surfaceBorder text-foreground"
-                      }`}
-                    >
-                      {m.content || (isStreaming && m.role === "assistant" ? "Thinking…" : "")}
-                    </div>
-
                     {m.role === "assistant" && (m.traces?.length || activeTool) ? (
-                      <div className="w-full max-w-[85%]">
+                      <div className="w-full">
                         <ToolTracePanel
                           traces={m.traces || []}
                           activeTool={isStreaming && m === messages[messages.length - 1] ? activeTool : null}
@@ -1009,11 +1046,33 @@ export default function HomePage() {
                       </div>
                     ) : null}
 
+                    <div
+                      className={`max-w-[85%] rounded-md px-4 py-3 text-[15px] leading-relaxed ${
+                        m.role === "user"
+                          ? "bg-[var(--bubble-user)] text-[var(--bubble-user-fg)]"
+                          : "bg-surface border border-surfaceBorder text-foreground space-y-1"
+                      }`}
+                    >
+                      {m.content
+                        ? renderFormattedText(m.content)
+                        : isStreaming && m.role === "assistant"
+                          ? "Thinking…"
+                          : ""}
+                    </div>
+
                     {m.role === "assistant" && m.cards && m.cards.length > 0 && (
-                      <div className="w-full grid sm:grid-cols-2 gap-3 mt-3">
-                        {m.cards.map((card) => (
-                          <DishCard key={card.id} dish={card} onAdd={handleAddDish} />
-                        ))}
+                      <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-4 mt-1">
+                        {m.cards.map((card) => {
+                          const qty = cart.items.find((ci) => ci.dishId === card.id)?.quantity ?? 0;
+                          return (
+                            <DishCard
+                              key={card.id}
+                              dish={card}
+                              inCartQty={qty}
+                              onAdd={handleAddDish}
+                            />
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -1053,8 +1112,8 @@ export default function HomePage() {
         {/* RIGHT SIDEBAR: LIVE CART */}
         <aside
           className={`${
-            rightOpen ? "fixed inset-y-0 right-0 z-40 flex" : "hidden"
-          } xl:static xl:flex w-80 xl:w-[340px] flex-col border-l border-surfaceBorder bg-surfaceLow shrink-0`}
+            rightOpen ? "fixed inset-y-0 right-0 z-40 flex w-80" : "hidden"
+          } lg:static lg:flex lg:w-full flex-col border-l border-surfaceBorder bg-surfaceLow shrink-0 min-h-0`}
         >
           <div className="p-4 h-14 border-b border-surfaceBorder bg-surface flex items-center justify-between">
             <div className="flex items-center gap-2">

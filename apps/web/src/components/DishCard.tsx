@@ -14,6 +14,29 @@ const CUISINE_PALETTES: Record<string, { bg: string; bowl: string; accent: strin
   "Street Food": { bg: "#FFEDD5", bowl: "#9A3412", accent: "#EAB308", garnish: "#1F6C3A" },
 };
 
+const KNOWN_DISH_SLUGS = new Set([
+  "aloo-paratha", "bhel-puri", "butter-chicken", "chettinad-chicken",
+  "chicken-kathi-roll", "chilli-paneer", "chocolate-brownie", "chole-bhature",
+  "crab-masala", "dabeli", "dal-makhani", "egg-biryani", "egg-fried-rice",
+  "fish-fry", "fruit-custard", "grilled-chicken-bowl", "gulab-jamun",
+  "hyderabadi-chicken-biryani", "idli-sambar", "jeera-rice", "kadai-paneer",
+  "kung-pao-chicken", "lemon-rice", "masala-dosa", "medu-vada",
+  "millet-khichdi", "mutton-biryani", "mysore-masala-dosa", "paneer-biryani",
+  "paneer-butter-masala", "paneer-tikka-salad", "pani-puri", "pav-bhaji",
+  "peanut-chikki", "prawn-curry", "quinoa-salad", "rasmalai", "rava-upma",
+  "rogan-josh", "schezwan-fried-rice", "sprouts-chaat", "vada-pav",
+  "veg-dum-biryani", "veg-hakka-noodles", "veg-manchurian", "veg-thali",
+  "veg-thali-coastal",
+]);
+
+function getDishImagePath(name: string): string | null {
+  const base = name.startsWith("Veg Thali (Coastal)")
+    ? "Veg Thali (Coastal)"
+    : name.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  const slug = base.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return KNOWN_DISH_SLUGS.has(slug) ? `/dishes/${slug}.jpg` : null;
+}
+
 function DishIllustration({ cuisine, name }: { cuisine: string; name: string }) {
   const pal = CUISINE_PALETTES[cuisine] || {
     bg: "#EAEFEB",
@@ -74,7 +97,16 @@ export function DishCard({
     <article className="bg-surface border border-surfaceBorder rounded-md overflow-hidden flex flex-col justify-between h-full">
       <div>
         <div className="relative">
-          <DishIllustration cuisine={dish.cuisine} name={dish.name} />
+          {getDishImagePath(dish.name) ? (
+            <img
+              src={getDishImagePath(dish.name)!}
+              alt={dish.name}
+              loading="lazy"
+              className="w-full h-36 object-cover border-b border-surfaceBorder bg-surfaceContainerLow"
+            />
+          ) : (
+            <DishIllustration cuisine={dish.cuisine} name={dish.name} />
+          )}
           <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 flex-wrap">
             <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full ${vegBadgeColor}`}>
               {dish.vegType}

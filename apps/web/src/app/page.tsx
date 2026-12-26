@@ -776,7 +776,7 @@ export default function HomePage() {
         </button>
       </header>
 
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[240px_1fr_360px] min-h-0 relative">
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[232px_1fr_376px] min-h-0 relative">
         {/* LEFT SIDEBAR */}
         <aside
           className={`${
@@ -796,8 +796,8 @@ export default function HomePage() {
                   {engineInfo
                     ? engineInfo.mode === "llm"
                       ? `LLM (${engineInfo.provider})`
-                      : "MCP v1.0"
-                    : "MCP v1.0"}
+                      : "MCP v1.0 · 6 Cities"
+                    : "MCP v1.0 · 6 Cities"}
                 </p>
               </div>
             </div>
@@ -820,11 +820,30 @@ export default function HomePage() {
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-3 space-y-4">
-            {/* Memory Hint */}
+          <div className="flex-1 overflow-y-auto px-3 space-y-3">
+            {/* MCP Server Telemetry Card */}
+            <div className="bg-[var(--inverse-surface)] text-[var(--inverse-on-surface)] rounded-md p-2.5 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-medium text-[#8BD79B]">
+                  MCP CONNECTED
+                </span>
+                <span className="font-mono text-[11px] opacity-70 tabular-nums">
+                  {(() => {
+                    const lastTraces = [...messages].reverse().find((m) => m.traces?.length)?.traces;
+                    return lastTraces
+                      ? `${lastTraces.reduce((s, t) => s + (t.durationMs || 0), 0)} ms`
+                      : "ready";
+                  })()}
+                </span>
+              </div>
+              <div className="font-mono text-[11px]">Streamable HTTP /mcp</div>
+              <div className="text-[11px] opacity-75">8 tools · 120 kitchens seeded</div>
+            </div>
+
+            {/* Preference Memory Card */}
             <div className="bg-surface border border-surfaceBorder rounded-md p-2.5 space-y-1">
-              <span className="text-[10px] font-semibold tracking-wider text-mutedFg uppercase">
-                Recent Memory
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold tracking-wider text-mutedFg uppercase">
+                Preference Memory
               </span>
               <p className="text-[11px] text-foreground leading-relaxed">
                 {profile?.defaultAddress?.city

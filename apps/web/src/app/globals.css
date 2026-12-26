@@ -23,6 +23,8 @@
   --tertiary: #00497f;
   --bubble-user: #2c322f;
   --bubble-user-fg: #edf2ee;
+  --inverse-surface: #2c322f;
+  --inverse-on-surface: #edf2ee;
 }
 
 html.dark {
@@ -46,6 +48,8 @@ html.dark {
   --tertiary: #a0caff;
   --bubble-user: #b91c1c;
   --bubble-user-fg: #ffffff;
+  --inverse-surface: #1b211f;
+  --inverse-on-surface: #dfe4e0;
 }
 
 body {

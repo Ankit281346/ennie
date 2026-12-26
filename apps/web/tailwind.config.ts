@@ -6,17 +6,33 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: "#09090b",
-        surface: "#111114",
-        surfaceHover: "#18181c",
-        border: "#27272a",
+        background: "var(--bg)",
+        surface: "var(--surface)",
+        surfaceHover: "var(--surface-hover)",
+        surfaceLow: "var(--surface-low)",
+        surfaceBorder: "var(--border)",
+        foreground: "var(--fg)",
+        mutedFg: "var(--muted-fg)",
         accent: {
-          DEFAULT: "#f97316",
-          hover: "#ea580c",
-          muted: "rgba(249, 115, 22, 0.14)",
+          DEFAULT: "var(--accent)",
+          hover: "var(--accent-hover)",
+          muted: "var(--accent-muted)",
         },
-        safe: "#10b981",
-        danger: "#ef4444",
+        safe: {
+          DEFAULT: "var(--safe)",
+          bg: "var(--safe-bg)",
+          fg: "var(--safe-fg)",
+        },
+        danger: {
+          DEFAULT: "var(--danger)",
+          bg: "var(--danger-bg)",
+          fg: "var(--danger-fg)",
+        },
+      },
+      fontFamily: {
+        headline: ['"Space Grotesk"', "ui-sans-serif", "system-ui", "sans-serif"],
+        body: ['"IBM Plex Sans"', "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ['"IBM Plex Mono"', "ui-monospace", "SFMono-Regular", "monospace"],
       },
     },
   },

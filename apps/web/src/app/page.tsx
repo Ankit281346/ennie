@@ -18,6 +18,8 @@ import {
   Menu,
   X,
   LogOut,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { DishCard } from "@/components/DishCard";
 import { ToolTracePanel } from "@/components/ToolTracePanel";
@@ -118,6 +120,13 @@ export default function HomePage() {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [engineInfo, setEngineInfo] = useState<{ mode: string; provider: string } | null>(null);
+  const [isDark, setIsDark] = useState(true);
+
+  const toggleTheme = () => {
+    const next = !isDark;
+    setIsDark(next);
+    document.documentElement.classList.toggle("dark", next);
+  };
 
   // Mobile drawers
   const [leftOpen, setLeftOpen] = useState(false);
@@ -564,26 +573,36 @@ export default function HomePage() {
 
   if (!authenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-b from-zinc-950 via-zinc-950 to-zinc-900">
-        <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-surface p-6 shadow-2xl space-y-6">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-accent/15 border border-accent/30 flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-accent" />
+      <div className="min-h-screen flex items-center justify-center p-4 bg-background text-foreground">
+        <div className="w-full max-w-md rounded-md border border-surfaceBorder bg-surface p-6 shadow-2xl space-y-6">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-sm bg-accent text-white flex items-center justify-center">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="font-headline text-xl font-bold tracking-tight">Twiggy Genie</h1>
+                <p className="text-xs font-mono text-mutedFg">MCP v1.0 · Guardrails Active</p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-xl font-bold tracking-tight">Twiggy Genie</h1>
-              <p className="text-xs text-zinc-400">MCP-Native Autonomous Food Commerce</p>
-            </div>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title="Toggle Light / Dark Theme"
+              className="p-2 rounded-sm border border-surfaceBorder bg-surfaceLow text-mutedFg hover:text-foreground transition-colors"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-zinc-900 border border-zinc-800 text-xs">
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-sm bg-surfaceLow border border-surfaceBorder text-xs">
             {(["eval", "login", "register"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => setAuthMode(m)}
-                className={`py-1.5 rounded-lg font-medium capitalize transition-colors ${
-                  authMode === m ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-zinc-200"
+                className={`py-1.5 rounded-sm font-medium capitalize transition-colors ${
+                  authMode === m ? "bg-surface text-foreground border border-surfaceBorder shadow-sm" : "text-mutedFg hover:text-foreground"
                 }`}
               >
                 {m === "eval" ? "Quick Profile" : m}
@@ -596,36 +615,36 @@ export default function HomePage() {
               <>
                 {authMode === "register" && (
                   <div>
-                    <label className="block text-xs text-zinc-400 mb-1">Full Name</label>
+                    <label className="block text-xs text-mutedFg mb-1">Full Name</label>
                     <input
                       type="text"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Ankit Jaiswal"
-                      className="w-full rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm focus:outline-none focus:border-accent"
+                      className="w-full rounded-sm bg-surfaceLow border border-surfaceBorder px-3 py-2 text-sm text-foreground focus:outline-none focus:border-accent"
                     />
                   </div>
                 )}
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Email</label>
+                  <label className="block text-xs text-mutedFg mb-1">Email</label>
                   <input
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="w-full rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm focus:outline-none focus:border-accent"
+                    className="w-full rounded-sm bg-surfaceLow border border-surfaceBorder px-3 py-2 text-sm text-foreground focus:outline-none focus:border-accent"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Password</label>
+                  <label className="block text-xs text-mutedFg mb-1">Password</label>
                   <input
                     type="password"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm focus:outline-none focus:border-accent"
+                    className="w-full rounded-sm bg-surfaceLow border border-surfaceBorder px-3 py-2 text-sm text-foreground focus:outline-none focus:border-accent"
                   />
                 </div>
               </>
@@ -634,11 +653,11 @@ export default function HomePage() {
             {authMode !== "login" && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Diet</label>
+                  <label className="block text-xs text-mutedFg mb-1">Diet</label>
                   <select
                     value={diet}
                     onChange={(e) => setDiet(e.target.value as typeof diet)}
-                    className="w-full rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm focus:outline-none focus:border-accent"
+                    className="w-full rounded-sm bg-surfaceLow border border-surfaceBorder px-3 py-2 text-sm text-foreground focus:outline-none focus:border-accent"
                   >
                     <option value="veg">Vegetarian</option>
                     <option value="jain">Jain</option>
@@ -647,11 +666,11 @@ export default function HomePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">City</label>
+                  <label className="block text-xs text-mutedFg mb-1">City</label>
                   <select
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    className="w-full rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm focus:outline-none focus:border-accent"
+                    className="w-full rounded-sm bg-surfaceLow border border-surfaceBorder px-3 py-2 text-sm text-foreground focus:outline-none focus:border-accent"
                   >
                     {["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"].map((c) => (
                       <option key={c} value={c}>
@@ -661,36 +680,36 @@ export default function HomePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Allergens</label>
+                  <label className="block text-xs text-mutedFg mb-1">Allergens</label>
                   <input
                     type="text"
                     value={allergensInput}
                     onChange={(e) => setAllergensInput(e.target.value)}
                     placeholder="peanut, dairy"
-                    className="w-full rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm focus:outline-none focus:border-accent"
+                    className="w-full rounded-sm bg-surfaceLow border border-surfaceBorder px-3 py-2 text-sm text-foreground focus:outline-none focus:border-accent"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Default Budget (₹)</label>
+                  <label className="block text-xs text-mutedFg mb-1">Default Budget (₹)</label>
                   <input
                     type="number"
                     value={budget}
                     onChange={(e) => setBudget(Number(e.target.value))}
-                    className="w-full rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm focus:outline-none focus:border-accent"
+                    className="w-full rounded-sm bg-surfaceLow border border-surfaceBorder px-3 py-2 text-sm text-foreground focus:outline-none focus:border-accent"
                   />
                 </div>
               </div>
             )}
 
             {authError && (
-              <p className="text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
+              <p className="text-xs text-danger-fg bg-danger-bg border border-danger/30 rounded-sm px-3 py-2">
                 {authError}
               </p>
             )}
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-accent hover:bg-accent-hover text-white font-semibold transition-colors"
+              className="w-full py-2.5 rounded-sm bg-accent hover:bg-accent-hover text-white font-semibold transition-colors"
             >
               {authMode === "eval"
                 ? "Start Isolated Session"
@@ -705,22 +724,22 @@ export default function HomePage() {
   }
 
   return (
-    <div className="h-screen flex flex-col bg-background text-zinc-100 overflow-hidden">
+    <div className="h-screen flex flex-col bg-background text-foreground overflow-hidden">
       {/* Mobile Header */}
-      <header className="lg:hidden flex items-center justify-between px-4 py-3 border-b border-zinc-800 bg-surface">
-        <button onClick={() => setLeftOpen(true)} className="p-1.5 rounded-lg hover:bg-zinc-800">
+      <header className="lg:hidden flex items-center justify-between px-4 py-3 border-b border-surfaceBorder bg-surface">
+        <button onClick={() => setLeftOpen(true)} className="p-1.5 rounded-sm hover:bg-surfaceHover">
           <Menu className="w-5 h-5" />
         </button>
-        <div className="flex items-center gap-2 font-semibold text-sm">
+        <div className="flex items-center gap-2 font-headline font-semibold text-sm">
           <Sparkles className="w-4 h-4 text-accent" /> Twiggy Genie
         </div>
         <button
           onClick={() => setRightOpen(true)}
-          className="relative p-1.5 rounded-lg hover:bg-zinc-800"
+          className="relative p-1.5 rounded-sm hover:bg-surfaceHover"
         >
           <ShoppingBag className="w-5 h-5" />
           {cart.items.length > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-accent text-[10px] font-bold flex items-center justify-center">
+            <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-accent text-white text-[10px] font-bold flex items-center justify-center">
               {cart.items.reduce((s, i) => s + i.quantity, 0)}
             </span>
           )}
@@ -732,25 +751,27 @@ export default function HomePage() {
         <aside
           className={`${
             leftOpen ? "fixed inset-y-0 left-0 z-40 flex" : "hidden"
-          } lg:static lg:flex w-72 flex-col border-r border-zinc-800 bg-surface/95 shrink-0`}
+          } lg:static lg:flex w-64 xl:w-72 flex-col border-r border-surfaceBorder bg-surfaceLow shrink-0`}
         >
-          <div className="p-4 border-b border-zinc-800 flex items-center justify-between">
+          <div className="p-4 border-b border-surfaceBorder flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-accent/15 border border-accent/30 flex items-center justify-center">
-                <Sparkles className="w-4 h-4 text-accent" />
+              <div className="w-8 h-8 rounded-sm bg-accent text-white flex items-center justify-center">
+                <Sparkles className="w-4 h-4" />
               </div>
               <div>
-                <h1 className="text-sm font-bold tracking-tight">Twiggy Genie</h1>
-                <p className="text-[10px] text-zinc-400">
+                <h1 className="font-headline text-sm font-bold tracking-tight leading-none">
+                  Twiggy Genie
+                </h1>
+                <p className="text-[11px] font-mono text-mutedFg mt-0.5">
                   {engineInfo
                     ? engineInfo.mode === "llm"
-                      ? `LLM Mode (${engineInfo.provider})`
-                      : "Deterministic MCP Engine"
-                    : "MCP Autonomous Agent"}
+                      ? `LLM (${engineInfo.provider})`
+                      : "MCP v1.0 · Rule"
+                    : "MCP v1.0"}
                 </p>
               </div>
             </div>
-            <button onClick={() => setLeftOpen(false)} className="lg:hidden p-1 text-zinc-400">
+            <button onClick={() => setLeftOpen(false)} className="lg:hidden p-1 text-mutedFg">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -758,7 +779,7 @@ export default function HomePage() {
           <div className="p-3">
             <button
               onClick={startNewConversation}
-              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-xs font-medium transition-colors"
+              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-sm bg-surface hover:bg-surfaceHover border border-surfaceBorder text-xs font-semibold transition-colors"
             >
               <Plus className="w-4 h-4 text-accent" /> New Conversation
             </button>
@@ -767,11 +788,11 @@ export default function HomePage() {
           <div className="flex-1 overflow-y-auto px-3 space-y-5">
             {/* Recent Conversations */}
             <div>
-              <h2 className="px-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+              <h2 className="px-2 text-[11px] font-semibold uppercase tracking-wider text-mutedFg mb-2">
                 Recent Chats
               </h2>
               {conversations.length === 0 ? (
-                <p className="px-2 text-xs text-zinc-500">No conversations yet</p>
+                <p className="px-2 text-xs text-mutedFg">No conversations yet</p>
               ) : (
                 <div className="space-y-1">
                   {conversations.slice(0, 8).map((c) => (
@@ -790,10 +811,10 @@ export default function HomePage() {
                         );
                         setLeftOpen(false);
                       }}
-                      className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-left truncate transition-colors ${
+                      className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-sm text-xs text-left truncate transition-colors ${
                         activeConvoId === c.id
-                          ? "bg-zinc-800 text-white"
-                          : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+                          ? "bg-surface border border-surfaceBorder text-accent font-medium"
+                          : "text-mutedFg hover:bg-surface hover:text-foreground"
                       }`}
                     >
                       <MessageSquare className="w-3.5 h-3.5 shrink-0" />
@@ -806,39 +827,48 @@ export default function HomePage() {
 
             {/* Order History */}
             <div>
-              <h2 className="px-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
-                Order History
-              </h2>
+              <div className="px-2 flex items-center justify-between mb-2">
+                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-mutedFg">
+                  Live Order History
+                </h2>
+                {orders.some((o) => o.status !== "DELIVERED" && o.status !== "CANCELLED") && (
+                  <span
+                    role="status"
+                    aria-label="Active order"
+                    className="w-2 h-2 rounded-full bg-safe"
+                  />
+                )}
+              </div>
               {orders.length === 0 ? (
-                <p className="px-2 text-xs text-zinc-500">No orders placed yet</p>
+                <p className="px-2 text-xs text-mutedFg">No orders placed yet</p>
               ) : (
                 <div className="space-y-2">
                   {orders.slice(0, 5).map((o) => (
                     <div
                       key={o.id}
-                      className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-2.5 text-xs space-y-1.5"
+                      className="rounded-md border border-surfaceBorder bg-surface p-2.5 text-xs space-y-1.5"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-mono font-semibold text-zinc-200">{o.id}</span>
+                        <span className="font-mono font-semibold text-foreground">{o.id}</span>
                         <span
-                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
                             o.status === "DELIVERED"
-                              ? "bg-emerald-500/15 text-emerald-400"
+                              ? "bg-safe-bg text-safe-fg"
                               : o.status === "CANCELLED"
-                                ? "bg-rose-500/15 text-rose-400"
-                                : "bg-accent/15 text-accent"
+                                ? "bg-danger-bg text-danger-fg"
+                                : "bg-accent-muted text-accent"
                           }`}
                         >
                           {o.status}
                         </span>
                       </div>
-                      <p className="text-zinc-400 truncate">
-                        {o.restaurant.name} • ₹{o.total}
+                      <p className="text-mutedFg truncate tabular-nums">
+                        {o.restaurant.name} · ₹{o.total}
                       </p>
                       {(o.status === "PLACED" || o.status === "ACCEPTED") && (
                         <button
                           onClick={() => handleCancelOrder(o.id)}
-                          className="text-[11px] text-rose-400 hover:underline"
+                          className="text-[11px] text-danger hover:underline"
                         >
                           Cancel Order
                         </button>
@@ -852,35 +882,40 @@ export default function HomePage() {
 
           {/* User Profile */}
           {profile && (
-            <div className="p-3 border-t border-zinc-800 bg-zinc-950/60 space-y-2">
+            <div className="p-3 border-t border-surfaceBorder bg-surface space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-7 h-7 rounded-full bg-zinc-800 flex items-center justify-center shrink-0">
-                    <UserIcon className="w-3.5 h-3.5 text-zinc-300" />
+                  <div className="w-7 h-7 rounded-full bg-surfaceLow border border-surfaceBorder flex items-center justify-center shrink-0">
+                    <UserIcon className="w-3.5 h-3.5 text-mutedFg" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold truncate">{profile.name}</p>
-                    <p className="text-[10px] text-zinc-400 truncate">
-                      {profile.defaultAddress?.city || "Bengaluru"} • ₹{profile.defaultBudget}
+                    <div className="flex items-center gap-2">
+                      <p className="text-xs font-semibold truncate">{profile.name}</p>
+                      <span className="font-mono text-[11px] text-safe tabular-nums">
+                        ₹{profile.defaultBudget}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-mutedFg truncate">
+                      {profile.defaultAddress?.city || "Bengaluru"}
                     </p>
                   </div>
                 </div>
                 <button
                   onClick={handleLogout}
                   title="Switch Profile / Logout"
-                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
+                  className="p-1.5 rounded-sm text-mutedFg hover:text-foreground hover:bg-surfaceHover"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                 </button>
               </div>
               <div className="flex flex-wrap gap-1">
-                <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-safe-bg text-safe-fg">
                   {profile.diet}
                 </span>
                 {profile.allergens.map((a) => (
                   <span
                     key={a}
-                    className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                    className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-danger-bg text-danger-fg"
                   >
                     no {a}
                   </span>
@@ -891,22 +926,48 @@ export default function HomePage() {
         </aside>
 
         {/* MAIN CHAT */}
-        <main className="flex-1 flex flex-col min-w-0">
+        <main className="flex-1 flex flex-col min-w-0 bg-background">
+          {/* Desktop Workbench Header */}
+          <header className="hidden lg:flex h-14 px-6 border-b border-surfaceBorder bg-surface items-center justify-between gap-4 shrink-0">
+            <div className="flex items-center gap-3">
+              <h2 className="font-headline text-base font-semibold tracking-tight text-foreground">
+                Genie Workbench
+              </h2>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-safe-bg text-safe-fg text-[11px] font-semibold">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                GUARDRAILS ACTIVE
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[11px] text-mutedFg bg-surfaceLow border border-surfaceBorder px-2.5 py-1 rounded-sm">
+                POST /mcp · Session Protected
+              </span>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                title="Toggle Light / Dark Theme"
+                className="p-1.5 rounded-sm border border-surfaceBorder bg-surfaceLow text-mutedFg hover:text-foreground transition-colors"
+              >
+                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+            </div>
+          </header>
+
           <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
             {messages.length === 0 ? (
               <div className="max-w-2xl mx-auto mt-10 space-y-8">
                 <div className="space-y-3 text-center">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-zinc-800 bg-surface text-xs text-zinc-300">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-surfaceBorder bg-surface text-xs text-mutedFg">
+                    <ShieldCheck className="w-3.5 h-3.5 text-safe" />
                     Backend-Enforced Dietary, Allergen & Confirmation Guardrails
                   </div>
-                  <h2 className="text-3xl font-bold tracking-tight">
+                  <h2 className="font-headline text-3xl font-bold tracking-tight">
                     What are you craving today?
                   </h2>
-                  <p className="text-sm text-zinc-400 max-w-lg mx-auto">
+                  <p className="text-sm text-mutedFg max-w-lg mx-auto">
                     Ask Genie in natural language. Every search, safety check, cart update, and
                     confirmation runs through the authenticated{" "}
-                    <code className="text-accent">/mcp</code> server.
+                    <code className="font-mono text-accent">/mcp</code> server.
                   </p>
                 </div>
 
@@ -915,7 +976,7 @@ export default function HomePage() {
                     <button
                       key={prompt}
                       onClick={() => sendMessage(prompt)}
-                      className="text-left p-4 rounded-2xl border border-zinc-800 bg-surface hover:bg-surfaceHover hover:border-zinc-700 transition-all text-xs leading-relaxed text-zinc-300"
+                      className="text-left p-4 rounded-md border border-surfaceBorder bg-surface hover:bg-surfaceHover transition-all text-xs leading-relaxed text-foreground"
                     >
                       “{prompt}”
                     </button>
@@ -930,10 +991,10 @@ export default function HomePage() {
                     className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
                   >
                     <div
-                      className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
+                      className={`max-w-[85%] rounded-md px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
                         m.role === "user"
                           ? "bg-accent text-white"
-                          : "bg-surface border border-zinc-800 text-zinc-200"
+                          : "bg-surface border border-surfaceBorder text-foreground"
                       }`}
                     >
                       {m.content || (isStreaming && m.role === "assistant" ? "Thinking…" : "")}
@@ -963,7 +1024,7 @@ export default function HomePage() {
           </div>
 
           {/* Chat Input */}
-          <div className="border-t border-zinc-800 bg-surface/80 p-4">
+          <div className="border-t border-surfaceBorder bg-surface p-4">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -976,12 +1037,12 @@ export default function HomePage() {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Ask Genie to find dishes, adjust quantities, or track orders..."
-                className="flex-1 rounded-xl bg-zinc-900 border border-zinc-800 px-4 py-3 text-sm focus:outline-none focus:border-accent"
+                className="flex-1 rounded-sm bg-surfaceLow border border-surfaceBorder px-4 py-3 text-sm text-foreground focus:outline-none focus:border-accent"
               />
               <button
                 type="submit"
                 disabled={isStreaming || !input.trim()}
-                className="p-3 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-40 text-white transition-colors"
+                className="p-3 rounded-sm bg-accent hover:bg-accent-hover disabled:opacity-40 text-white transition-colors"
               >
                 <Send className="w-4 h-4" />
               </button>
@@ -993,27 +1054,27 @@ export default function HomePage() {
         <aside
           className={`${
             rightOpen ? "fixed inset-y-0 right-0 z-40 flex" : "hidden"
-          } xl:static xl:flex w-80 flex-col border-l border-zinc-800 bg-surface/95 shrink-0`}
+          } xl:static xl:flex w-80 xl:w-[340px] flex-col border-l border-surfaceBorder bg-surfaceLow shrink-0`}
         >
-          <div className="p-4 border-b border-zinc-800 flex items-center justify-between">
+          <div className="p-4 h-14 border-b border-surfaceBorder bg-surface flex items-center justify-between">
             <div className="flex items-center gap-2">
               <ShoppingBag className="w-4 h-4 text-accent" />
-              <h2 className="text-sm font-bold">Live Cart</h2>
+              <h2 className="font-headline text-sm font-bold">Live Cart</h2>
             </div>
-            <button onClick={() => setRightOpen(false)} className="xl:hidden p-1 text-zinc-400">
+            <button onClick={() => setRightOpen(false)} className="xl:hidden p-1 text-mutedFg">
               <X className="w-4 h-4" />
             </button>
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
             {statusMessage && (
-              <div className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-200">
+              <div className="rounded-md border border-surfaceBorder bg-surface px-3 py-2 text-xs text-foreground">
                 {statusMessage}
               </div>
             )}
 
             {cart.items.length === 0 ? (
-              <div className="text-center py-12 space-y-2 text-zinc-500">
+              <div className="text-center py-12 space-y-2 text-mutedFg">
                 <ShoppingBag className="w-8 h-8 mx-auto opacity-40" />
                 <p className="text-xs">Your cart is empty.</p>
                 <p className="text-[11px]">Ask Genie to recommend and add dishes.</p>
@@ -1021,10 +1082,12 @@ export default function HomePage() {
             ) : (
               <>
                 {cart.restaurant && (
-                  <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3">
-                    <p className="text-xs font-semibold text-zinc-100">{cart.restaurant.name}</p>
-                    <p className="text-[11px] text-zinc-400 flex items-center gap-1 mt-0.5">
-                      <Clock className="w-3 h-3 text-accent" /> ETA {cart.etaMinutes} mins •{" "}
+                  <div className="rounded-md border border-surfaceBorder bg-surface p-3">
+                    <p className="font-headline text-xs font-semibold text-foreground">
+                      {cart.restaurant.name}
+                    </p>
+                    <p className="text-[11px] text-mutedFg flex items-center gap-1 mt-0.5 tabular-nums">
+                      <Clock className="w-3 h-3 text-safe" /> ETA {cart.etaMinutes} mins ·{" "}
                       {cart.restaurant.city}
                     </p>
                   </div>
@@ -1034,33 +1097,35 @@ export default function HomePage() {
                   {cart.items.map((item) => (
                     <div
                       key={item.dishId}
-                      className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-3 space-y-2"
+                      className="rounded-md border border-surfaceBorder bg-surface p-3 space-y-2"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-medium text-zinc-100">{item.name}</span>
-                        <span className="text-xs font-semibold text-zinc-200">
+                        <span className="text-xs font-medium text-foreground">{item.name}</span>
+                        <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
                           ₹{item.lineTotal}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-zinc-400">₹{item.unitPrice} each</span>
+                        <span className="text-[11px] font-mono text-mutedFg tabular-nums">
+                          ₹{item.unitPrice} each
+                        </span>
                         <div className="flex items-center gap-1.5">
                           <button
                             onClick={() => handleUpdateQty(item.dishId, item.quantity - 1)}
-                            className="w-6 h-6 rounded-md border border-zinc-700 flex items-center justify-center hover:bg-zinc-800"
+                            className="w-6 h-6 rounded-sm border border-surfaceBorder flex items-center justify-center hover:bg-surfaceHover"
                           >
                             {item.quantity === 1 ? (
-                              <Trash2 className="w-3 h-3 text-rose-400" />
+                              <Trash2 className="w-3 h-3 text-danger" />
                             ) : (
                               <Minus className="w-3 h-3" />
                             )}
                           </button>
-                          <span className="text-xs font-semibold w-5 text-center">
+                          <span className="text-xs font-mono font-semibold w-5 text-center tabular-nums">
                             {item.quantity}
                           </span>
                           <button
                             onClick={() => handleUpdateQty(item.dishId, item.quantity + 1)}
-                            className="w-6 h-6 rounded-md border border-zinc-700 flex items-center justify-center hover:bg-zinc-800"
+                            className="w-6 h-6 rounded-sm border border-surfaceBorder flex items-center justify-center hover:bg-surfaceHover"
                           >
                             <Plus className="w-3 h-3" />
                           </button>
@@ -1071,22 +1136,22 @@ export default function HomePage() {
                 </div>
 
                 {/* Pricing Breakdown */}
-                <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3 space-y-1.5 text-xs">
-                  <div className="flex justify-between text-zinc-400">
+                <div className="rounded-md border border-surfaceBorder bg-surface p-3 space-y-1.5 text-xs tabular-nums">
+                  <div className="flex justify-between text-mutedFg">
                     <span>Subtotal</span>
-                    <span>₹{cart.subtotal}</span>
+                    <span className="font-mono">₹{cart.subtotal}</span>
                   </div>
-                  <div className="flex justify-between text-zinc-400">
+                  <div className="flex justify-between text-mutedFg">
                     <span>GST (5%)</span>
-                    <span>₹{cart.tax}</span>
+                    <span className="font-mono">₹{cart.tax}</span>
                   </div>
-                  <div className="flex justify-between text-zinc-400">
+                  <div className="flex justify-between text-mutedFg">
                     <span>Delivery Fee</span>
-                    <span>₹{cart.deliveryFee}</span>
+                    <span className="font-mono">₹{cart.deliveryFee}</span>
                   </div>
-                  <div className="flex justify-between font-bold text-sm text-zinc-100 pt-1.5 border-t border-zinc-800">
+                  <div className="flex justify-between font-bold text-sm text-foreground pt-1.5 border-t border-surfaceBorder">
                     <span>Total</span>
-                    <span>₹{cart.total}</span>
+                    <span className="font-mono">₹{cart.total}</span>
                   </div>
                 </div>
 
@@ -1094,32 +1159,32 @@ export default function HomePage() {
                 {!preview ? (
                   <button
                     onClick={handlePreviewOrder}
-                    className="w-full py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                    className="w-full py-2.5 rounded-sm bg-surface hover:bg-surfaceHover border border-surfaceBorder text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                   >
                     <Receipt className="w-4 h-4 text-accent" /> Preview Order
                   </button>
                 ) : (
-                  <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 space-y-3">
+                  <div className="rounded-md border border-safe/40 bg-safe-bg/20 p-3 space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-safe">
                         <CheckCircle2 className="w-4 h-4" /> Order Preview Ready
                       </div>
                       <span
                         className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                           preview.approvalStatus === "APPROVED"
-                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                            : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                            ? "bg-safe-bg text-safe-fg"
+                            : "bg-amber-500/20 text-amber-400 border border-amber-500/40"
                         }`}
                       >
                         {preview.approvalStatus === "APPROVED" ? "APPROVED" : "PENDING APPROVAL"}
                       </span>
                     </div>
-                    <p className="text-[11px] font-mono text-zinc-300 break-all">
+                    <p className="text-[11px] font-mono text-mutedFg break-all">
                       ID: {preview.confirmationId.slice(0, 18)}…
                     </p>
 
                     {preview.requiresHighValueAck && (
-                      <label className="flex items-start gap-2 text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2 cursor-pointer">
+                      <label className="flex items-start gap-2 text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-sm p-2 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={highValueAckChecked}
@@ -1138,7 +1203,7 @@ export default function HomePage() {
                       <button
                         onClick={handleApproveOrder}
                         disabled={preview.requiresHighValueAck && !highValueAckChecked}
-                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold transition-colors"
+                        className="w-full py-2.5 rounded-sm bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold transition-colors"
                       >
                         Approve Order (₹{preview.total})
                       </button>
@@ -1146,7 +1211,7 @@ export default function HomePage() {
                       <button
                         onClick={handlePlaceOrder}
                         disabled={preview.requiresHighValueAck && !highValueAckChecked}
-                        className="w-full py-2.5 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-40 text-white text-xs font-semibold transition-colors"
+                        className="w-full py-2.5 rounded-sm bg-accent hover:bg-accent-hover disabled:opacity-40 text-white text-xs font-semibold transition-colors"
                       >
                         Confirm & Place Order (₹{preview.total})
                       </button>

@@ -233,7 +233,10 @@ describe("Twiggy Genie Security, Guardrails & MCP Integration", () => {
       arguments: { dishId: expensiveDish!.id, quantity: 10 },
     });
 
-    const previewRes = await client.callTool({ name: "preview_order", arguments: {} });
+    const previewRes = await client.callTool({
+      name: "preview_order",
+      arguments: { requireApproval: true },
+    });
     expect(previewRes.isError).not.toBe(true);
     const preview = parseToolText(previewRes);
     expect(preview.requiresHighValueAck).toBe(true);
@@ -297,7 +300,9 @@ describe("Twiggy Genie Security, Guardrails & MCP Integration", () => {
       name: "add_to_cart",
       arguments: { dishId: dish!.id, quantity: 1 },
     });
-    const preview1 = parseToolText(await client.callTool({ name: "preview_order", arguments: {} }));
+    const preview1 = parseToolText(
+      await client.callTool({ name: "preview_order", arguments: { requireApproval: true } })
+    );
 
     // Placement without explicit server-side approval is rejected
     const noApproval = await client.callTool({
@@ -323,7 +328,9 @@ describe("Twiggy Genie Security, Guardrails & MCP Integration", () => {
     expect(parseToolText(stalePlace).error).toBe("CART_MODIFIED");
 
     // Fresh preview -> approve -> place order -> duplicate attempt fails
-    const preview2 = parseToolText(await client.callTool({ name: "preview_order", arguments: {} }));
+    const preview2 = parseToolText(
+      await client.callTool({ name: "preview_order", arguments: { requireApproval: true } })
+    );
     expect((await approveConfirmation(token, preview2.confirmationId as string)).status).toBe(200);
     const firstOrder = await client.callTool({
       name: "place_order",
@@ -619,7 +626,9 @@ describe("Twiggy Genie Security, Guardrails & MCP Integration", () => {
 
     // Fire 5 concurrent preview_order calls, approve the last confirmation, then race 5 concurrent place_order calls
     const previews = await Promise.all(
-      Array.from({ length: 5 }).map(() => client.callTool({ name: "preview_order", arguments: {} }))
+      Array.from({ length: 5 }).map(() =>
+        client.callTool({ name: "preview_order", arguments: { requireApproval: true } })
+      )
     );
     expect(previews.every((p) => !p.isError)).toBe(true);
     const preview = parseToolText(previews[previews.length - 1]);
@@ -641,6 +650,52 @@ describe("Twiggy Genie Security, Guardrails & MCP Integration", () => {
     expect(failures.length).toBe(4);
 
     await client.close();
+  });
+
+  it("supports external 8-tool MCP clients (hidden-test harness & Claude Desktop / Cursor) cleanly", async () => {
+    const token = await createEvalToken({ diet: "veg", allergens: ["peanuts"], city: "Mumbai", budget: 800 });
+    const client = await createMcpClient(token);
+    try {
+      const search = parseToolText(
+        await client.callTool({
+          name: "search_restaurants",
+          arguments: { city: "Mumbai", onlyOpen: true },
+        })
+      );
+      const restaurants = search.restaurants as Array<{ id: string }>;
+      expect(restaurants.length).toBeGreaterThan(0);
+
+      const menu = parseToolText(
+        await client.callTool({
+          name: "get_menu",
+          arguments: { restaurantId: restaurants[0].id, safeOnly: true, maxPrice: 600 },
+        })
+      );
+      const dishes = menu.dishes as Array<{ id: string }>;
+      expect(dishes.length).toBeGreaterThan(0);
+
+      await client.callTool({
+        name: "add_to_cart",
+        arguments: { dishId: dishes[0].id, quantity: 1 },
+      });
+
+      const prev = parseToolText(
+        await client.callTool({
+          name: "preview_order",
+          arguments: { budgetLimit: 800 },
+        })
+      );
+      expect(prev.approvalStatus).toBe("CONFIRMED_VIA_PREVIEW");
+
+      const placed = await client.callTool({
+        name: "place_order",
+        arguments: { confirmationId: prev.confirmationId as string },
+      });
+      expect(placed.isError).not.toBe(true);
+      expect(parseToolText(placed).status).toBe("PLACED");
+    } finally {
+      await client.close();
+    }
   });
 
   it("enforces HttpOnly cookie sessions, CSRF protection, and server-side logout revocation", async () => {

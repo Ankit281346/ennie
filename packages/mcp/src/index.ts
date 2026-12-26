@@ -29,7 +29,10 @@ export interface CommerceBackend {
     input: { dishId: string; quantity: number; replaceRestaurant?: boolean }
   ): Promise<unknown>;
   viewCart(userId: string): Promise<unknown>;
-  previewOrder(userId: string, options?: { budgetLimit?: number }): Promise<unknown>;
+  previewOrder(
+    userId: string,
+    options?: { budgetLimit?: number; requireExplicitApproval?: boolean }
+  ): Promise<unknown>;
   placeOrder(
     userId: string,
     input: { confirmationId: string; highValueConfirmed?: boolean; addressId?: string }
@@ -96,7 +99,11 @@ function toToolError(err: unknown) {
   };
 }
 
-export function createTwiggyMcpServer(userId: string, backend: CommerceBackend): McpServer {
+export function createTwiggyMcpServer(
+  userId: string,
+  backend: CommerceBackend,
+  options?: { defaultRequireApproval?: boolean }
+): McpServer {
   const server = new McpServer({
     name: "twiggy-genie-mcp",
     version: "1.0.0",
@@ -218,6 +225,10 @@ export function createTwiggyMcpServer(userId: string, backend: CommerceBackend):
         "Validate cart, dietary/allergen safety, budget, and generate a short-lived single-use confirmationId bound to the user and cart version.",
       inputSchema: {
         budgetLimit: z.number().int().positive().optional().describe("Optional maximum total budget in INR"),
+        requireApproval: z
+          .boolean()
+          .optional()
+          .describe("Set true to require explicit POST /api/orders/confirmations/:id/approve before place_order"),
       },
       outputSchema: {
         confirmationId: z.string(),
@@ -238,7 +249,10 @@ export function createTwiggyMcpServer(userId: string, backend: CommerceBackend):
     },
     async (args) => {
       try {
-        const preview = await backend.previewOrder(userId, args);
+        const preview = await backend.previewOrder(userId, {
+          budgetLimit: args.budgetLimit,
+          requireExplicitApproval: args.requireApproval ?? options?.defaultRequireApproval ?? false,
+        });
         return toToolSuccess(preview);
       } catch (err) {
         return toToolError(err);

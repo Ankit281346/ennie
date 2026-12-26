@@ -93,6 +93,7 @@ async function connectMcp(token: string) {
     requestInit: {
       headers: {
         Authorization: `Bearer ${token}`,
+        "X-Require-Explicit-Approval": "true",
       },
     },
   });
@@ -435,6 +436,39 @@ async function runDeterministicMcpAgent(ctx: {
       }
     }
     return "I checked the current restaurant menu for a matching milder safe substitute, but no alternate item matched. Would you like me to search another restaurant?";
+  }
+
+  // 4c. Multi-turn: "keep it under ₹X" -> re-preview or swap for cheaper safe item under budget
+  const keepUnderMatch = lower.match(/(?:keep it|make it)\s+(?:under|below|within)\s*₹?\s*(\d+)/i);
+  if (keepUnderMatch && cartItems.length > 0) {
+    const newBudget = Number(keepUnderMatch[1]);
+    const checkPrev = await ctx.callMcpTool("preview_order", { budgetLimit: newBudget });
+    if (!checkPrev.isError) {
+      return `Your current cart already fits within **₹${newBudget}** (Total: **₹${String(checkPrev.data.total)}**, ETA **${String(checkPrev.data.etaMinutes)} mins**). Click **Approve Order** in the Live Cart panel when you're ready to place it.`;
+    }
+    const rests = await ctx.callMcpTool("search_restaurants", { onlyOpen: true });
+    const restList = (rests.data.restaurants as Array<Record<string, unknown>>) ?? [];
+    for (const r of restList.slice(0, 8)) {
+      const menuRes = await ctx.callMcpTool("get_menu", {
+        restaurantId: String(r.id),
+        safeOnly: true,
+        maxPrice: Math.max(50, newBudget - 40),
+      });
+      const dishes = (menuRes.data.dishes as Array<Record<string, unknown>>) ?? [];
+      if (dishes.length > 0) {
+        const pick = dishes[dishes.length - 1];
+        await ctx.callMcpTool("add_to_cart", {
+          dishId: String(pick.id),
+          quantity: 1,
+          replaceRestaurant: true,
+        });
+        const newPrev = await ctx.callMcpTool("preview_order", { budgetLimit: newBudget });
+        if (!newPrev.isError) {
+          return `Switched to **${String(pick.name)}** from **${String(r.name)}** to keep your total at **₹${String(newPrev.data.total)}** (within your **₹${newBudget}** budget). Click **Approve Order** when ready to order.`;
+        }
+      }
+    }
+    return `Could not fit a safe meal within **₹${newBudget}** including GST and delivery fee. Would you like to increase the budget slightly?`;
   }
 
   // 5. Ambiguous request

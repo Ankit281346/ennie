@@ -318,9 +318,13 @@ export async function registerCommerceRoutes(app: FastifyInstance) {
       const body = z
         .object({
           budgetLimit: z.number().int().positive().optional(),
+          requireApproval: z.boolean().optional(),
         })
         .parse(request.body ?? {});
-      return commerceService.previewOrder(request.userId!, body);
+      return commerceService.previewOrder(request.userId!, {
+        budgetLimit: body.budgetLimit,
+        requireExplicitApproval: body.requireApproval ?? request.authSource === "cookie",
+      });
     });
 
     authed.post("/api/orders/confirmations/:confirmationId/approve", async (request) => {

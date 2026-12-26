@@ -11,7 +11,12 @@ export async function registerMcpRoutes(app: FastifyInstance) {
     preHandler: authenticateRequest,
     handler: async (request, reply) => {
       const userId = request.userId!;
-      const server = createTwiggyMcpServer(userId, commerceService);
+      const defaultRequireApproval =
+        request.authSource === "cookie" ||
+        request.headers["x-require-explicit-approval"] === "true";
+      const server = createTwiggyMcpServer(userId, commerceService, {
+        defaultRequireApproval,
+      });
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
       });

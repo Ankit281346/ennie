@@ -3,7 +3,7 @@ node_modules/
 .env.*
 !.env.example
 dist/
-.next/
+.next*/
 *.tsbuildinfo
 dataset/twiggy_genie_v1.zip
 test-results/

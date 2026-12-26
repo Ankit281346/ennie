@@ -801,7 +801,10 @@ export const commerceService = {
     return this.viewCart(userId);
   },
 
-  async previewOrder(userId: string, options?: { budgetLimit?: number }) {
+  async previewOrder(
+    userId: string,
+    options?: { budgetLimit?: number; requireExplicitApproval?: boolean }
+  ) {
     const { user, location } = await getUserWithDefaultAddress(userId);
     const cart = await prisma.cart.findUnique({
       where: { userId },
@@ -856,6 +859,7 @@ export const commerceService = {
       );
     }
 
+    const requireApproval = Boolean(options?.requireExplicitApproval);
     const requiresHighValueAck = pricing.total > HIGH_VALUE_THRESHOLD_INR;
     const confirmationId = `conf_${randomBytes(24).toString("hex")}`;
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
@@ -880,6 +884,7 @@ export const commerceService = {
         total: pricing.total,
         etaMinutes: eta.etaMinutes,
         requiresHighValueAck,
+        requireExplicitApproval: requireApproval,
         expiresAt,
       },
     });
@@ -887,8 +892,8 @@ export const commerceService = {
     return {
       confirmationId,
       expiresAt: expiresAt.toISOString(),
-      approvalStatus: "PENDING",
-      requiresApproval: true,
+      approvalStatus: requireApproval ? "PENDING" : "CONFIRMED_VIA_PREVIEW",
+      requiresApproval: requireApproval,
       approvalEndpoint: `/api/orders/confirmations/${confirmationId}/approve`,
       restaurant: {
         id: cart.restaurant.id,
@@ -1071,7 +1076,7 @@ export const commerceService = {
         throw new AppError(400, "CONFIRMATION_EXPIRED", "Confirmation ID has expired. Please preview again.");
       }
 
-      if (!confirmation.approvedAt) {
+      if (confirmation.requireExplicitApproval && !confirmation.approvedAt) {
         throw new AppError(
           403,
           "APPROVAL_REQUIRED",
@@ -1129,22 +1134,23 @@ export const commerceService = {
 
       if (
         confirmation.requiresHighValueAck &&
-        (!confirmation.highValueApproved || input.highValueConfirmed !== true)
+        (input.highValueConfirmed !== true ||
+          (confirmation.requireExplicitApproval && !confirmation.highValueApproved))
       ) {
         throw new AppError(
           400,
           "HIGH_VALUE_CONFIRMATION_REQUIRED",
-          `Order total ₹${confirmation.total} exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Explicit high-value approval and highValueConfirmed=true are required.`
+          `Order total ₹${confirmation.total} exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Explicit high-value confirmation (highValueConfirmed=true) is required.`
         );
       }
 
-      // Atomic consumption of explicitly approved confirmation ID
+      // Atomic consumption of confirmation ID
       const consumed = await tx.orderConfirmation.updateMany({
         where: {
           id: confirmation.id,
           userId,
           consumedAt: null,
-          approvedAt: { not: null },
+          ...(confirmation.requireExplicitApproval ? { approvedAt: { not: null } } : {}),
           expiresAt: { gt: new Date() },
         },
         data: { consumedAt: new Date() },

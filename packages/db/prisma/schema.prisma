@@ -149,10 +149,11 @@ model OrderConfirmation {
   tax                  Int
   deliveryFee          Int
   total                Int
-  etaMinutes           Int
-  requiresHighValueAck Boolean   @default(false)
-  approvedAt           DateTime?
-  highValueApproved    Boolean   @default(false)
+  etaMinutes              Int
+  requiresHighValueAck    Boolean   @default(false)
+  requireExplicitApproval Boolean   @default(false)
+  approvedAt              DateTime?
+  highValueApproved       Boolean   @default(false)
   expiresAt            DateTime
   consumedAt           DateTime?
   createdAt            DateTime  @default(now())

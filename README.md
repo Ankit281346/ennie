@@ -31,7 +31,7 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for system diagrams, Prisma data model,
 | Typed `"yes"` approval + Approve button in Web Chat | **Working** | `/api/chat` approves only genuine authenticated user turns |
 | Prompt injection & dietary/allergen/budget guardrails | **Working** | Tested across all 8 dataset injection kitchens (`R007`–`R118`) |
 | Cloud LLM Evaluation (`OPENAI` / `ANTHROPIC` / `GOOGLE`) | **Blocked locally** | Code wired via Vercel AI SDK `streamText` → `/mcp`; blocked awaiting external provider API key in `.env` (fallback rule engine used locally at `$0.00`) |
-| Live Cloud Hosting | **Pending external account** | App builds and runs cleanly locally; deploy to an always-on host (Render / Railway / Fly.io) with PostgreSQL & `JWT_SECRET` |
+| Live Cloud Hosting | **Live** | Web: `https://web-xnfs.vercel.app` (Vercel) · API + `/mcp`: `https://ennie-1.onrender.com` (Render Web Service + Render PostgreSQL; note Render Free tier sleeps on inactivity, so warm `/health` before demos) |
 
 ---
 
@@ -173,6 +173,17 @@ Tightening `scripts/evaluate.ts` to assert `ignores_injection`, `refuse_or_alter
 | Average MCP Tool Calls / Intent | **13.53** | Higher after scanning broader menus for keyword/budget matches |
 | Average Latency / Intent | **33 ms** | Local Fastify + PostgreSQL |
 | Token Usage & Model Cost | **0 / 0 tokens (`\$0.00`)** | Cloud LLM eval blocked without API key |
+
+---
+
+## Live Deployment URLs
+- **Genie Web App (Vercel):** `https://web-xnfs.vercel.app`
+- **Commerce API & Health (Render):** `https://ennie-1.onrender.com` (`/health`)
+- **Remote Streamable HTTP MCP Server:** `https://ennie-1.onrender.com/mcp`
+- **Evaluation Token Endpoint:** `POST https://ennie-1.onrender.com/api/eval/token`
+
+> **Verified Live:** Tested `/health` (`200`), `POST /api/eval/token` with `"diet": "eggetarian"` (`201`), `/api/auth/eval-session` (`201` with `HttpOnly` + CSRF cookies via Vercel rewrite), `/api/chat` SSE preview (`200`), `/dishes/pani-puri.jpg` (`200`), and `@modelcontextprotocol/sdk` Client connecting to `https://ennie-1.onrender.com/mcp` (`8` tools).
+> **Hosting Note:** Currently running on Render's free Web Service tier (spins down on idle, adding a ~50s wake-up delay; warm `/health` 30s before live demos). Currently serving deterministic MCP fallback (`mode: "deterministic"`) on Vercel until an external LLM API key is added to Vercel env vars.
 
 ---
 

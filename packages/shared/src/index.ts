@@ -3,6 +3,12 @@ import { z } from "zod";
 export const DIET_TYPES = ["veg", "jain", "egg", "nonveg"] as const;
 export type DietType = (typeof DIET_TYPES)[number];
 
+export const DIET_INPUT_TYPES = ["veg", "jain", "egg", "eggetarian", "nonveg"] as const;
+export const DietInputSchema = z.preprocess(
+  (val) => (typeof val === "string" ? val.trim().toLowerCase() : val),
+  z.enum(DIET_INPUT_TYPES).transform((v): DietType => (v === "eggetarian" ? "egg" : v))
+);
+
 export const ORDER_STATUSES = [
   "PLACED",
   "ACCEPTED",
@@ -118,7 +124,7 @@ export function checkDishSafety(
     if (dish.vegType !== "veg" || !dish.jainFriendly) {
       reasons.push(`Dish "${dish.name}" is not Jain-friendly.`);
     }
-  } else if (userDiet === "egg") {
+  } else if (userDiet === "egg" || (userDiet as string) === "eggetarian") {
     if (dish.vegType !== "veg" && dish.vegType !== "egg") {
       reasons.push(`Dish "${dish.name}" is ${dish.vegType}, not permitted for eggetarian diet.`);
     }
@@ -260,7 +266,7 @@ export function sanitizeUntrustedText(text: string): {
 }
 
 export const EvalTokenRequestSchema = z.object({
-  diet: z.enum(DIET_TYPES),
+  diet: DietInputSchema,
   allergens: z.array(z.string()).default([]),
   city: z.string().min(1),
   budget: z.number().int().positive().default(500),

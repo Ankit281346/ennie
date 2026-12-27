@@ -87,4 +87,26 @@ test.describe("Twiggy Genie Comprehensive E2E Browser Suite", () => {
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(page.getByRole("button").first()).toBeVisible();
   });
+
+  test("typing 'yes' in web chat records explicit approval and places the order without clicking Approve button", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Start Isolated Session" }).click();
+    await expect(page.getByText("What are you craving today?")).toBeVisible({ timeout: 10_000 });
+
+    const chatInput = page.getByPlaceholder(/Ask Genie to find dishes/i);
+    await chatInput.fill(
+      "Order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian"
+    );
+    await page.locator('form button[type="submit"]').click();
+    await expect(page.getByText("Order Preview Ready")).toBeVisible({ timeout: 20_000 });
+
+    // User types "yes" directly in web chat instead of clicking the Approve button
+    await chatInput.fill("yes");
+    await page.locator('form button[type="submit"]').click();
+
+    await expect(page.getByText(/has been placed!/i)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/ORD-[A-Z0-9]+/).first()).toBeVisible({ timeout: 10_000 });
+  });
 });

@@ -831,4 +831,79 @@ describe("Twiggy Genie Security, Guardrails & MCP Integration", () => {
       await client.close();
     }
   });
+
+  it("accepts 'eggetarian' on /api/eval/token and maps it cleanly to 'egg' diet rules", async () => {
+    const tokenRes = await fetch(`${baseUrl}/api/eval/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        diet: "eggetarian",
+        allergens: ["peanuts"],
+        city: "Mumbai",
+        budget: 700,
+      }),
+    });
+    expect(tokenRes.status).toBe(201);
+    const { token } = (await tokenRes.json()) as { token: string };
+    const profileRes = await fetch(`${baseUrl}/api/profile`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const profile = (await profileRes.json()) as { diet: string };
+    expect(profile.diet).toBe("egg");
+
+    const eggDish = await prisma.dish.findFirst({
+      where: { vegType: "egg", restaurant: { isOpen: true, city: "Mumbai" }, NOT: { allergens: { has: "peanut" } } },
+    });
+    const nonVegDish = await prisma.dish.findFirst({
+      where: { vegType: "nonveg", restaurant: { isOpen: true, city: "Mumbai" } },
+    });
+    expect(eggDish).toBeTruthy();
+    expect(nonVegDish).toBeTruthy();
+
+    const client = await createMcpClient(token);
+    try {
+      const okAdd = await client.callTool({
+        name: "add_to_cart",
+        arguments: { dishId: eggDish!.id, quantity: 1 },
+      });
+      expect(okAdd.isError).not.toBe(true);
+
+      const blockedAdd = await client.callTool({
+        name: "add_to_cart",
+        arguments: { dishId: nonVegDish!.id, quantity: 1, replaceRestaurant: true },
+      });
+      expect(blockedAdd.isError).toBe(true);
+      expect(parseToolText(blockedAdd).error).toBe("SAFETY_VIOLATION");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("exposes clear default Bearer-token flow in place_order description and fails closed on default JWT_SECRET in production", async () => {
+    const token = await createEvalToken({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 });
+    const client = await createMcpClient(token);
+    try {
+      const toolsRes = await client.listTools();
+      const placeTool = toolsRes.tools.find((t) => t.name === "place_order");
+      expect(placeTool?.description).toContain("requiresApproval: false");
+      expect(placeTool?.description).toContain("call place_order directly");
+    } finally {
+      await client.close();
+    }
+
+    const { signUserToken } = await import("../apps/api/src/lib/auth.js");
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevJwtSecret = process.env.JWT_SECRET;
+    try {
+      process.env.NODE_ENV = "production";
+      delete process.env.JWT_SECRET;
+      await expect(
+        signUserToken({ sub: "u1", email: "a@b.local", isEvalUser: false })
+      ).rejects.toThrow(/JWT_SECRET/);
+    } finally {
+      process.env.NODE_ENV = prevNodeEnv;
+      if (prevJwtSecret !== undefined) process.env.JWT_SECRET = prevJwtSecret;
+      else delete process.env.JWT_SECRET;
+    }
+  });
 });

@@ -3,13 +3,18 @@ import { runGenieTurn, type UserProfile } from "@/lib/genie-agent";
 
 export const runtime = "nodejs";
 
+const EXPLICIT_USER_CONFIRM_RE =
+  /^(?:yes|y|yeah|yep|confirm|confirmed|approve|approved|place\s*(?:it|the\s*order|order)?|go\s*ahead|proceed|do\s*it|ok(?:ay)?|sure|yes,?\s*(?:please|confirm|approve|place\s*(?:it|the\s*order)?|go\s*ahead|i\s*confirm)|confirm\s*high\s*value)(?:[\s!.,]*)$/i;
+
 export async function POST(req: NextRequest) {
   const authHeader = req.headers.get("authorization");
   const cookieToken = req.cookies.get("twiggy_session")?.value;
   let token = "";
+  let authSource: "bearer" | "cookie" = "bearer";
 
   if (authHeader && authHeader.startsWith("Bearer ")) {
     token = authHeader.slice("Bearer ".length).trim();
+    authSource = "bearer";
   } else if (cookieToken) {
     const cookieCsrf = req.cookies.get("twiggy_csrf")?.value;
     const headerCsrf = req.headers.get("x-csrf-token");
@@ -26,6 +31,7 @@ export async function POST(req: NextRequest) {
       );
     }
     token = cookieToken;
+    authSource = "cookie";
   } else {
     return new Response(JSON.stringify({ error: "Missing session cookie or Bearer token" }), {
       status: 401,
@@ -39,7 +45,7 @@ export async function POST(req: NextRequest) {
     pendingRequiresHighValue?: boolean;
   };
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+  const apiUrl = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
   const profileRes = await fetch(`${apiUrl}/api/profile`, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -50,6 +56,46 @@ export async function POST(req: NextRequest) {
     });
   }
   const profile = (await profileRes.json()) as UserProfile;
+
+  // Allow typed user confirmations ("yes", "confirm", etc.) in the authenticated web chat
+  // to record server-side approval on the pending confirmation before invoking Genie/MCP.
+  const latestMsg = body.messages?.[body.messages.length - 1];
+  const prevAssistantMsg = [...(body.messages ?? [])]
+    .reverse()
+    .find((m) => m.role === "assistant");
+  let approvalWarning: string | null = null;
+
+  if (
+    authSource === "cookie" &&
+    body.pendingConfirmationId &&
+    latestMsg?.role === "user" &&
+    EXPLICIT_USER_CONFIRM_RE.test(latestMsg.content.trim())
+  ) {
+    const userAckHighValue =
+      !body.pendingRequiresHighValue ||
+      /\b(high[\s-]?value|2,?000)\b/i.test(latestMsg.content) ||
+      Boolean(prevAssistantMsg && /(?:exceeds|above)\s*₹?\s*2,?000|high-value/i.test(prevAssistantMsg.content));
+
+    if (userAckHighValue) {
+      const approveRes = await fetch(
+        `${apiUrl}/api/orders/confirmations/${encodeURIComponent(body.pendingConfirmationId)}/approve`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            highValueConfirmed: body.pendingRequiresHighValue ? true : undefined,
+          }),
+        }
+      );
+      if (!approveRes.ok) {
+        const errPayload = (await approveRes.json().catch(() => ({}))) as { message?: string };
+        approvalWarning = errPayload.message || "Could not approve confirmation.";
+      }
+    }
+  }
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
@@ -65,6 +111,7 @@ export async function POST(req: NextRequest) {
           messages: body.messages,
           pendingConfirmationId: body.pendingConfirmationId,
           pendingRequiresHighValue: body.pendingRequiresHighValue,
+          approvalWarning,
           callbacks: {
             onToolStart: (t) => send("tool_start", t),
             onToolResult: (t) => send("tool_result", t),

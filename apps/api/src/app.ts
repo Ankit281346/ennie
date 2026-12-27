@@ -8,6 +8,7 @@ import { AppError } from "./services/commerce.js";
 export async function buildApp() {
   const app = Fastify({
     logger: process.env.NODE_ENV !== "test",
+    trustProxy: true,
   });
 
   await app.register(cors, {

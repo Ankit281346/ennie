@@ -228,7 +228,9 @@ export function createTwiggyMcpServer(
         requireApproval: z
           .boolean()
           .optional()
-          .describe("Set true to require explicit POST /api/orders/confirmations/:id/approve before place_order"),
+          .describe(
+            "Optional; defaults to false for standard Bearer-token MCP clients (returns approvalStatus=CONFIRMED_VIA_PREVIEW) and true for browser sessions (requires explicit user confirmation)."
+          ),
       },
       outputSchema: {
         confirmationId: z.string(),
@@ -266,7 +268,7 @@ export function createTwiggyMcpServer(
     {
       title: "Place Order",
       description:
-        "Place an order using an explicitly approved confirmationId from preview_order. The authenticated user must approve the confirmation via POST /api/orders/confirmations/:confirmationId/approve (or UI Approve button) first; AI text cannot approve orders.",
+        "Place an order using a valid confirmationId from preview_order after the user explicitly confirms. For Bearer-token MCP clients using default preview_order settings (requiresApproval: false), call place_order directly with the confirmationId once the user confirms. Only if preview_order returned requiresApproval: true (e.g. web session or explicit-approval mode), the confirmation must first be approved via POST /api/orders/confirmations/:confirmationId/approve or an explicit user confirmation turn in the web chat.",
       inputSchema: {
         confirmationId: z.string().min(1).describe("Cryptographic confirmationId returned by preview_order"),
         highValueConfirmed: z

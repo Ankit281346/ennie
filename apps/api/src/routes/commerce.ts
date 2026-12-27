@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { prisma } from "@twiggy/db";
-import { DIET_TYPES, EvalTokenRequestSchema } from "@twiggy/shared";
+import { DietInputSchema, EvalTokenRequestSchema } from "@twiggy/shared";
 import { parseCookies, serializeCookie } from "../lib/auth.js";
 import { AppError, commerceService } from "../services/commerce.js";
 
@@ -138,7 +138,7 @@ export async function registerCommerceRoutes(app: FastifyInstance) {
         email: z.string().email(),
         password: z.string().min(6),
         name: z.string().min(1),
-        diet: z.enum(DIET_TYPES).optional(),
+        diet: DietInputSchema.optional(),
         allergens: z.array(z.string()).optional(),
         foodPreferences: z.array(z.string()).optional(),
         defaultBudget: z.number().int().positive().optional(),
@@ -220,7 +220,7 @@ export async function registerCommerceRoutes(app: FastifyInstance) {
       const body = z
         .object({
           name: z.string().min(1).optional(),
-          diet: z.enum(DIET_TYPES).optional(),
+          diet: DietInputSchema.optional(),
           allergens: z.array(z.string()).optional(),
           foodPreferences: z.array(z.string()).optional(),
           defaultBudget: z.number().int().positive().optional(),

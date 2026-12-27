@@ -1,8 +1,18 @@
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 
+const DEFAULT_DEV_SECRET = "twiggy-genie-dev-secret-change-in-production-32chars";
+
 const getJwtSecret = () => {
-  const secret = process.env.JWT_SECRET || "twiggy-genie-dev-secret-change-in-production-32chars";
+  const secret = process.env.JWT_SECRET?.trim();
+  if (!secret || secret.length < 32 || secret === DEFAULT_DEV_SECRET) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        "JWT_SECRET must be set to a non-default secret of at least 32 characters in production."
+      );
+    }
+    return new TextEncoder().encode(DEFAULT_DEV_SECRET);
+  }
   return new TextEncoder().encode(secret);
 };
 

@@ -1,3 +1,4 @@
+import { randomBytes, scryptSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { prisma } from "./index.js";
@@ -106,9 +107,67 @@ export async function seedDataset() {
     );
   }
 
+  const hashDemoPassword = (password: string) => {
+    const salt = randomBytes(16).toString("hex");
+    return `${salt}:${scryptSync(password, salt, 64).toString("hex")}`;
+  };
+
+  const demoAccounts = [
+    {
+      email: "veg-demo@twiggy-genie.local",
+      name: "Meera Kapoor (Veg Demo)",
+      diet: "veg" as const,
+      allergens: ["peanut"],
+      city: "Bengaluru",
+      street: "Indiranagar 100ft Road, Bengaluru",
+      lat: 12.9716,
+      lng: 77.6412,
+      defaultBudget: 500,
+    },
+    {
+      email: "egg-demo@twiggy-genie.local",
+      name: "Rohan Verma (Eggetarian Demo)",
+      diet: "egg" as const,
+      allergens: ["shellfish"],
+      city: "Mumbai",
+      street: "Bandra West, Mumbai",
+      lat: 19.0596,
+      lng: 72.8295,
+      defaultBudget: 800,
+    },
+  ];
+
+  for (const demo of demoAccounts) {
+    const existing = await prisma.user.findUnique({ where: { email: demo.email } });
+    if (!existing) {
+      await prisma.user.create({
+        data: {
+          email: demo.email,
+          passwordHash: hashDemoPassword("demo1234"),
+          name: demo.name,
+          diet: demo.diet,
+          allergens: demo.allergens,
+          foodPreferences: [],
+          defaultBudget: demo.defaultBudget,
+          addresses: {
+            create: {
+              label: "Home",
+              city: demo.city,
+              street: demo.street,
+              lat: demo.lat,
+              lng: demo.lng,
+              isDefault: true,
+            },
+          },
+          cart: { create: {} },
+        },
+      });
+    }
+  }
+
   const rCount = await prisma.restaurant.count();
   const dCount = await prisma.dish.count();
-  console.log(`Seed complete: ${rCount} restaurants, ${dCount} dishes.`);
+  console.log(`Seed complete: ${rCount} restaurants, ${dCount} dishes, 2 demo logins.`);
 }
 
 const isDirectRun =

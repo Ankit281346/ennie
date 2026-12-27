@@ -28,7 +28,7 @@ Verified on **2026-12-26** on macOS (`arm64`).
   - OpenCode (`opencode acp`)
   - Gemini CLI (`gemini --experimental-acp`, Under Development)
   - GitHub Copilot CLI (`copilot --acp`)
-- **Replacement / Antigravity Workflow:** Implemented a bounded, test-gated Ralph-style development loop skill at [SKILL.md](file:///Users/ankitjaiswal/anti%20files/.agent/skills/ralph-loop/SKILL.md) (max 5 iterations per task, no destructive auto-changes, learnings logged to `.planning/LEARNINGS.md`).
+- **Replacement / Antigravity Workflow:** Replaced with Antigravity workflow best practices (bounded test-gated iteration loops, no destructive auto-changes). (Third-party `.agent/` folder removed from repository.)
 - **Compatibility Limitations:** `wiggumdev/ralph` has no native Antigravity adapter and cannot control the Antigravity agent directly.
 
 ## 4. Playwright

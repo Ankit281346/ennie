@@ -906,4 +906,109 @@ describe("Twiggy Genie Security, Guardrails & MCP Integration", () => {
       else delete process.env.JWT_SECRET;
     }
   });
+
+  it("supports contextual time/weather suggestions and guardrail-enforced shared Group Orders", async () => {
+    const hostToken = await createEvalToken({
+      diet: "veg",
+      allergens: ["peanuts"],
+      city: "Bengaluru",
+      budget: 600,
+    });
+    const otherToken = await createEvalToken({
+      diet: "nonveg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 600,
+    });
+
+    // 1. Contextual time-of-day & weather suggestions respect user diet/allergens
+    const ctxRes = await fetch(`${baseUrl}/api/suggestions/context`, {
+      headers: { Authorization: `Bearer ${hostToken}` },
+    });
+    expect(ctxRes.status).toBe(200);
+    const ctxBody = (await ctxRes.json()) as {
+      city: string;
+      mealTime: { label: string };
+      weather: { condition: string };
+      picks: Array<{ vegType: string; allergens: string[] }>;
+    };
+    expect(ctxBody.city).toBe("Bengaluru");
+    expect(ctxBody.mealTime.label).toBeTruthy();
+    expect(ctxBody.weather.condition).toBeTruthy();
+    expect(ctxBody.picks.length).toBeGreaterThan(0);
+    for (const p of ctxBody.picks) {
+      expect(p.vegType).toBe("veg");
+      expect(p.allergens.map((a) => a.toLowerCase())).not.toContain("peanut");
+    }
+
+    // 2. Host creates shared group order
+    const createRes = await fetch(`${baseUrl}/api/group-orders`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${hostToken}` },
+      body: JSON.stringify({ title: "Team Lunch" }),
+    });
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { code: string; email?: string };
+    expect(created.code).toMatch(/^GRP-/);
+    expect(created.email).toBeUndefined(); // No host PII leaked
+
+    // 3. Friend adds safe veg dish without peanuts -> succeeds
+    const safeDish = await prisma.dish.findFirst({
+      where: {
+        vegType: "veg",
+        restaurant: { isOpen: true, city: "Bengaluru" },
+        NOT: { allergens: { has: "peanut" } },
+      },
+    });
+    const unsafeDish = await prisma.dish.findFirst({
+      where: {
+        vegType: "nonveg",
+        restaurant: { isOpen: true, city: "Bengaluru" },
+      },
+    });
+    expect(safeDish).toBeTruthy();
+    expect(unsafeDish).toBeTruthy();
+
+    const addSafe = await fetch(`${baseUrl}/api/group-orders/${created.code}/items`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        participantName: "Riya",
+        dishId: safeDish!.id,
+        quantity: 2,
+      }),
+    });
+    expect(addSafe.status).toBe(200);
+
+    // 4. Friend trying to sneak non-veg dish into veg host's group order -> rejected!
+    const addUnsafe = await fetch(`${baseUrl}/api/group-orders/${created.code}/items`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        participantName: "Troll",
+        dishId: unsafeDish!.id,
+        quantity: 1,
+      }),
+    });
+    expect(addUnsafe.status).toBe(400);
+    expect(((await addUnsafe.json()) as { error: string }).error).toBe("SAFETY_VIOLATION");
+
+    // 5. Non-host cannot sync group items into checkout cart
+    const nonHostSync = await fetch(`${baseUrl}/api/group-orders/${created.code}/sync-to-cart`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${otherToken}` },
+    });
+    expect(nonHostSync.status).toBe(403);
+
+    // 6. Host syncs group items into authenticated Cart
+    const hostSync = await fetch(`${baseUrl}/api/group-orders/${created.code}/sync-to-cart`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${hostToken}` },
+    });
+    expect(hostSync.status).toBe(200);
+    const syncedCart = (await hostSync.json()) as { items: Array<{ dishId: string; quantity: number }> };
+    expect(syncedCart.items.length).toBe(1);
+    expect(syncedCart.items[0].dishId).toBe(safeDish!.id);
+    expect(syncedCart.items[0].quantity).toBe(2);
+  });
 });

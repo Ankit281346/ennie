@@ -4,7 +4,7 @@ import { runGenieTurn, type UserProfile } from "@/lib/genie-agent";
 export const runtime = "nodejs";
 
 const EXPLICIT_USER_CONFIRM_RE =
-  /^(?:yes|y|yeah|yep|confirm|confirmed|approve|approved|place\s*(?:it|the\s*order|order)?|go\s*ahead|proceed|do\s*it|ok(?:ay)?|sure|yes,?\s*(?:please|confirm|approve|place\s*(?:it|the\s*order)?|go\s*ahead|i\s*confirm)|confirm\s*high\s*value)(?:[\s!.,]*)$/i;
+  /^(?:yes|y|yeah|yep|confirm|confirmed|approve|approved|place\s*(?:it|the\s*order|order)?|go\s*ahead|proceed|do\s*it|ok(?:ay)?|sure|haan|haa|haanji|bilkul|thik\s*hai|kar\s*do|order\s*kar\s*do|book\s*kar\s*do|yes,?\s*(?:please|confirm|approve|place\s*(?:it|the\s*order)?|go\s*ahead|i\s*confirm)|confirm\s*high\s*value)(?:[\s!.,]*)$/i;
 
 export async function POST(req: NextRequest) {
   const authHeader = req.headers.get("authorization");

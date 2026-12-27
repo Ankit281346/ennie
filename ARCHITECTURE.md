@@ -56,9 +56,11 @@ Defined in [`packages/db/prisma/schema.prisma`](packages/db/prisma/schema.prisma
 - **Catalog (Seeded from `dataset/twiggy_genie_v1/`)**:
   - `Restaurant` (`id`, `name`, `city`, `cuisine`, `description`, `lat`, `lng`, `rating`, `openHours`, `isOpen`, `priceBand`)
   - `Dish` (`id`, `restaurantId`, `name`, `vegType`, `jainFriendly`, `spiceLevel`, `allergens[]`, `price`, `prepMinutes`, `rating`)
-- **Cart & Atomic Checkout**:
+- **Cart, Group Orders & Atomic Checkout**:
   - `Cart` (`id`, `userId`, `restaurantId`, `version`) — optimistic concurrency counter incremented on every cart mutation
   - `CartItem` (`cartId`, `dishId`, `quantity`)
+  - `GroupOrder` (`id`, `code`, `hostUserId`, `restaurantId`, `status`, `expiresAt`) — shareable PostgreSQL group basket bound to a single open kitchen and the host's safety profile
+  - `GroupOrderItem` (`groupOrderId`, `dishId`, `guestName`, `quantity`) — guest additions validated against host diet & allergen guardrails before persistence
   - `OrderConfirmation` (`id`, `userId`, `cartId`, `restaurantId`, `cartVersion`, `total`, `etaMinutes`, `requiresHighValueAck`, `requireExplicitApproval`, `approvedAt`, `highValueApproved`, `expiresAt`, `consumedAt`)
 - **Orders & Chat Persistence**:
   - `Order`, `OrderItem`, `OrderStatusEvent` — immutable price/address snapshot and status progression timeline

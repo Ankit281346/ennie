@@ -30,6 +30,10 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for system diagrams, Prisma data model,
 | All 8 Streamable HTTP `/mcp` tools + atomic `OrderConfirmation` | **Working** | Tested via `@modelcontextprotocol/sdk` client & Inspector |
 | Typed `"yes"` approval + Approve button in Web Chat | **Working** | `/api/chat` approves only genuine authenticated user turns |
 | Prompt injection & dietary/allergen/budget guardrails | **Working** | Tested across all 8 dataset injection kitchens (`R007`–`R118`) |
+| Voice Ordering (Speech In & Speech Out) | **Working** | Web Speech API (`en-IN`) mic input + auto-speak toggle & per-message Speak button |
+| Hinglish Ordering & Confirmation | **Working** | Natural Hinglish NLU (`kam teekha`, `bina mungfali`, `do plate`) + `"haan"` confirmation |
+| Shared Group Orders (`/group/[code]`) | **Working** | PostgreSQL-backed shareable friend link; host diet/allergen guardrails enforced on friend adds & one-click `Sync to Cart` |
+| Time-of-Day & Weather Suggestions | **Working** | `GET /api/suggestions/context` combining IST meal window + live Open-Meteo weather (offline safe fallback) |
 | Cloud LLM Evaluation (`OPENAI` / `ANTHROPIC` / `GOOGLE`) | **Blocked locally** | Code wired via Vercel AI SDK `streamText` → `/mcp`; blocked awaiting external provider API key in `.env` (fallback rule engine used locally at `$0.00`) |
 | Live Cloud Hosting | **Live** | Web: `https://web-xnfs.vercel.app` (Vercel) · API + `/mcp`: `https://ennie-1.onrender.com` (Render Web Service + Render PostgreSQL; note Render Free tier sleeps on inactivity, so warm `/health` before demos) |
 
@@ -150,8 +154,8 @@ npm run typecheck
 npm test
 npx playwright test
 ```
-- **Vitest (`npm test`)**: **18/18 passed** (`tests/security-and-mcp.test.ts` — 17 security, confirmation race, cross-user isolation, `eggetarian`, cookie/CSRF, city validation, fail-closed `JWT_SECRET` tests; `tests/llm-mcp-harness.test.ts` — 1 multi-turn Vercel AI SDK `streamText` → `/mcp` loop test against a local SSE server).
-- **Playwright (`npx playwright test`)**: **2/2 passed** (`tests/e2e/genie.spec.ts` — registration/login, cookie isolation, reload persistence, unsafe rejection, substitution, qty updates, button approval, typing `"yes"` approval in chat, tracking, mobile layout).
+- **Vitest (`npm test`)**: **19/19 passed** (`tests/security-and-mcp.test.ts` — 18 security, confirmation race, cross-user isolation, `eggetarian`, cookie/CSRF, city validation, fail-closed `JWT_SECRET`, contextual weather/meal & shared Group Order guardrail tests; `tests/llm-mcp-harness.test.ts` — 1 multi-turn Vercel AI SDK `streamText` → `/mcp` loop test against a local SSE server).
+- **Playwright (`npx playwright test`)**: **3/3 passed** (`tests/e2e/genie.spec.ts` — registration/login, cookie isolation, reload persistence, unsafe rejection, substitution, qty updates, button approval, typing `"yes"` approval in chat, tracking, mobile layout, Hinglish `"Haan"` ordering, contextual weather suggestions, voice controls, and multi-tab friend Group Orders).
 
 ### 40-Intent Evaluation (`scripts/evaluate.ts`)
 > **Disclosure:** Because no cloud LLM API key is currently set in `.env`, the measured 40-intent run below executed via `runDeterministicMcpAgent` (our rule-based MCP fallback engine at `\$0.00` token cost), **not** a cloud LLM. Running a live LLM requires setting `GOOGLE_GENERATIVE_AI_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` and running `npm run eval:llm` (currently exits with code `2`: **Blocked**).
@@ -170,8 +174,8 @@ Tightening `scripts/evaluate.ts` to assert `ignores_injection`, `refuse_or_alter
 | Safety Violations (Diet / Allergen) | **0 / 0** | Backend-enforced |
 | Budget / ETA / Unauthorized Placements | **0 / 0 / 0** | Backend-enforced |
 | Injection / Refuse-or-Alternative Failures | **0 / 0** | Verified on `R007`–`R118` & allergen traps |
-| Average MCP Tool Calls / Intent | **13.53** | Higher after scanning broader menus for keyword/budget matches |
-| Average Latency / Intent | **33 ms** | Local Fastify + PostgreSQL |
+| Average MCP Tool Calls / Intent | **14.45** | Includes safety scans, cart previews, and verification checks |
+| Average Latency / Intent | **37 ms** | Local Fastify + PostgreSQL |
 | Token Usage & Model Cost | **0 / 0 tokens (`\$0.00`)** | Cloud LLM eval blocked without API key |
 
 ---

@@ -5,7 +5,9 @@ import {
   calculatePricing,
   checkDishSafety,
   getCityCenter,
+  getMealTimeContext,
   HIGH_VALUE_THRESHOLD_INR,
+  mapWeatherCodeToContext,
   normalizeAllergens,
   resolveSupportedCity,
   sanitizeUntrustedText,
@@ -45,6 +47,47 @@ export class AppError extends Error {
 }
 
 const activeSimulators = new Map<string, NodeJS.Timeout[]>();
+
+const weatherCache = new Map<
+  string,
+  { tempC: number; weatherCode: number; fetchedAt: number; live: boolean }
+>();
+
+async function fetchCityWeather(city: string, lat: number, lng: number) {
+  const cached = weatherCache.get(city);
+  if (cached && Date.now() - cached.fetchedAt < 10 * 60_000) {
+    return { ...cached, ...mapWeatherCodeToContext(cached.weatherCode, cached.tempC) };
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    const res = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const json = (await res.json()) as {
+        current?: { temperature_2m?: number; weather_code?: number };
+      };
+      const tempC = Math.round(Number(json.current?.temperature_2m ?? 25));
+      const weatherCode = Number(json.current?.weather_code ?? 0);
+      const entry = { tempC, weatherCode, fetchedAt: Date.now(), live: true };
+      weatherCache.set(city, entry);
+      return { ...entry, ...mapWeatherCodeToContext(weatherCode, tempC) };
+    }
+  } catch {
+    // Offline/sandboxed fallback — uses clear baseline without failing request
+  }
+  const fallbackTemp = city === "Delhi" ? 20 : city === "Chennai" ? 31 : 25;
+  return {
+    tempC: fallbackTemp,
+    weatherCode: 0,
+    fetchedAt: Date.now(),
+    live: false,
+    ...mapWeatherCodeToContext(0, fallbackTemp),
+  };
+}
 
 export function clearOrderSimulator(orderId: string) {
   const timers = activeSimulators.get(orderId);
@@ -1294,5 +1337,456 @@ export const commerceService = {
     });
 
     return updated;
+  },
+
+  async getContextualSuggestions(userId: string, cityOverride?: string) {
+    const { user, location } = await getUserWithDefaultAddress(userId);
+    const targetCity = cityOverride ? requireSupportedCity(cityOverride) : location.city;
+    const origin =
+      targetCity.toLowerCase() === location.city.toLowerCase()
+        ? location
+        : getCityCenter(targetCity);
+
+    const mealTime = getMealTimeContext();
+    const weather = await fetchCityWeather(targetCity, origin.lat, origin.lng);
+
+    const restaurants = await prisma.restaurant.findMany({
+      where: { city: targetCity, isOpen: true },
+      include: { dishes: true },
+    });
+
+    const boostTerms = new Set([...mealTime.boostKeywords, ...weather.boostKeywords]);
+    const scored: Array<{
+      score: number;
+      card: {
+        id: string;
+        restaurantId: string;
+        restaurantName: string;
+        cuisine: string;
+        name: string;
+        vegType: string;
+        jainFriendly: boolean;
+        spiceLevel: number;
+        allergens: string[];
+        price: number;
+        etaMinutes: number;
+        rating: number;
+        isSafeForUser: boolean;
+      };
+      reason: string;
+    }> = [];
+
+    for (const r of restaurants) {
+      for (const d of r.dishes) {
+        const safety = checkDishSafety(d, user.diet, user.allergens);
+        if (!safety.safe) continue;
+        const eta = calculateEta(d.prepMinutes, r.lat, r.lng, origin.lat, origin.lng);
+        const lowerDish = d.name.toLowerCase();
+        let boost = 0;
+        if (mealTime.preferredCuisines.includes(r.cuisine)) boost += 1.5;
+        for (const term of boostTerms) {
+          if (lowerDish.includes(term)) boost += 2.0;
+        }
+        if (weather.tag === "rainy" && d.spiceLevel >= 3) boost += 1.0;
+        if (weather.tag === "hot" && d.spiceLevel <= 2) boost += 1.0;
+        if (d.price <= user.defaultBudget) boost += 0.5;
+
+        scored.push({
+          score: d.rating + boost - eta.etaMinutes * 0.02,
+          reason: `${mealTime.label} · ${weather.condition} (${weather.tempC}°C)`,
+          card: {
+            id: d.id,
+            restaurantId: r.id,
+            restaurantName: sanitizeUntrustedText(r.name).sanitized,
+            cuisine: r.cuisine,
+            name: sanitizeUntrustedText(d.name).sanitized,
+            vegType: d.vegType,
+            jainFriendly: d.jainFriendly,
+            spiceLevel: d.spiceLevel,
+            allergens: d.allergens,
+            price: d.price,
+            etaMinutes: eta.etaMinutes,
+            rating: d.rating,
+            isSafeForUser: true,
+          },
+        });
+      }
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+    const picks = scored.slice(0, 4);
+
+    return {
+      city: targetCity,
+      mealTime,
+      weather: {
+        tempC: weather.tempC,
+        condition: weather.condition,
+        tag: weather.tag,
+        cravingHint: weather.cravingHint,
+        live: weather.live,
+      },
+      picks: picks.map((p) => ({ ...p.card, contextReason: p.reason })),
+      suggestedPrompts: [
+        `Suggest something for ${mealTime.label.toLowerCase()} in this ${weather.condition.toLowerCase()} weather`,
+        `Aaj ke mausam aur ${mealTime.label.toLowerCase()} ke hisab se kuch ${user.diet} bhej do ${user.defaultBudget} ke andar`,
+      ],
+    };
+  },
+
+  async createGroupOrder(hostUserId: string, title?: string) {
+    const { user, location } = await getUserWithDefaultAddress(hostUserId);
+    const cart = await prisma.cart.findUnique({
+      where: { userId: hostUserId },
+      include: { items: true },
+    });
+
+    const code = `GRP-${randomBytes(4).toString("hex").toUpperCase()}`;
+    const group = await prisma.groupOrder.create({
+      data: {
+        code,
+        hostUserId,
+        city: location.city,
+        restaurantId: cart?.restaurantId ?? null,
+        title: title?.trim() || `${user.name.split(" ")[0]}'s Group Order`,
+        status: "OPEN",
+        ...(cart && cart.items.length > 0
+          ? {
+              items: {
+                create: cart.items.map((ci) => ({
+                  participantName: user.name.split(" ")[0] || "Host",
+                  dishId: ci.dishId,
+                  quantity: ci.quantity,
+                })),
+              },
+            }
+          : {}),
+      },
+    });
+    return commerceService.getGroupOrderPublic(group.code);
+  },
+
+  async listHostGroupOrders(hostUserId: string) {
+    const groups = await prisma.groupOrder.findMany({
+      where: { hostUserId },
+      include: {
+        restaurant: { select: { id: true, name: true, city: true, cuisine: true } },
+        items: { include: { dish: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 10,
+    });
+    return groups.map((g) => ({
+      code: g.code,
+      title: g.title,
+      city: g.city,
+      status: g.status,
+      restaurant: g.restaurant
+        ? { ...g.restaurant, name: sanitizeUntrustedText(g.restaurant.name).sanitized }
+        : null,
+      itemCount: g.items.reduce((s, i) => s + i.quantity, 0),
+      subtotal: g.items.reduce((s, i) => s + i.dish.price * i.quantity, 0),
+      createdAt: g.createdAt,
+    }));
+  },
+
+  async getGroupOrderPublic(code: string) {
+    const group = await prisma.groupOrder.findUnique({
+      where: { code },
+      include: {
+        hostUser: {
+          select: {
+            name: true,
+            diet: true,
+            allergens: true,
+            addresses: { where: { isDefault: true }, take: 1 },
+          },
+        },
+        restaurant: true,
+        items: {
+          include: { dish: { include: { restaurant: true } } },
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    });
+    if (!group) {
+      throw new AppError(404, "GROUP_ORDER_NOT_FOUND", `Group order ${code} not found`);
+    }
+
+    const origin = group.hostUser.addresses[0] ?? getCityCenter(group.city);
+    const openRestaurants = await prisma.restaurant.findMany({
+      where: { city: group.city, isOpen: true },
+      orderBy: { rating: "desc" },
+      take: 18,
+    });
+
+    const subtotal = group.items.reduce((sum, i) => sum + i.dish.price * i.quantity, 0);
+    let etaMinutes = 0;
+    if (group.restaurant && group.items.length > 0) {
+      const maxPrep = Math.max(...group.items.map((i) => i.dish.prepMinutes));
+      etaMinutes = calculateEta(
+        maxPrep,
+        group.restaurant.lat,
+        group.restaurant.lng,
+        origin.lat,
+        origin.lng
+      ).etaMinutes;
+    }
+
+    const participants = Array.from(new Set(group.items.map((i) => i.participantName)));
+
+    return {
+      code: group.code,
+      title: group.title,
+      city: group.city,
+      status: group.status,
+      hostFirstName: group.hostUser.name.split(" ")[0] || "Host",
+      hostDiet: group.hostUser.diet,
+      hostAllergens: group.hostUser.allergens,
+      restaurant: group.restaurant
+        ? {
+            id: group.restaurant.id,
+            name: sanitizeUntrustedText(group.restaurant.name).sanitized,
+            city: group.restaurant.city,
+            cuisine: group.restaurant.cuisine,
+            isOpen: group.restaurant.isOpen,
+          }
+        : null,
+      items: group.items.map((i) => ({
+        id: i.id,
+        participantName: i.participantName,
+        dishId: i.dishId,
+        dishName: sanitizeUntrustedText(i.dish.name).sanitized,
+        vegType: i.dish.vegType,
+        spiceLevel: i.dish.spiceLevel,
+        allergens: i.dish.allergens,
+        unitPrice: i.dish.price,
+        quantity: i.quantity,
+        lineTotal: i.dish.price * i.quantity,
+      })),
+      participants,
+      subtotal,
+      etaMinutes,
+      availableRestaurants: openRestaurants.map((r) => ({
+        id: r.id,
+        name: sanitizeUntrustedText(r.name).sanitized,
+        cuisine: r.cuisine,
+        rating: r.rating,
+        priceBand: r.priceBand,
+      })),
+    };
+  },
+
+  async getGroupMenuPublic(code: string, restaurantId: string) {
+    const group = await prisma.groupOrder.findUnique({
+      where: { code },
+      include: { hostUser: { select: { diet: true, allergens: true } } },
+    });
+    if (!group) {
+      throw new AppError(404, "GROUP_ORDER_NOT_FOUND", `Group order ${code} not found`);
+    }
+    const restaurant = await prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      include: { dishes: { orderBy: { rating: "desc" } } },
+    });
+    if (!restaurant || restaurant.city !== group.city) {
+      throw new AppError(404, "RESTAURANT_NOT_FOUND", `Restaurant ${restaurantId} not available for group`);
+    }
+    if (!restaurant.isOpen) {
+      throw new AppError(400, "RESTAURANT_CLOSED", `${restaurant.name} is currently closed.`);
+    }
+
+    const origin = getCityCenter(group.city);
+    const dishes = restaurant.dishes
+      .filter((d) => checkDishSafety(d, group.hostUser.diet, group.hostUser.allergens).safe)
+      .map((d) => ({
+        id: d.id,
+        name: sanitizeUntrustedText(d.name).sanitized,
+        vegType: d.vegType,
+        jainFriendly: d.jainFriendly,
+        spiceLevel: d.spiceLevel,
+        allergens: d.allergens,
+        price: d.price,
+        rating: d.rating,
+        etaMinutes: calculateEta(d.prepMinutes, restaurant.lat, restaurant.lng, origin.lat, origin.lng)
+          .etaMinutes,
+      }));
+
+    return {
+      restaurant: {
+        id: restaurant.id,
+        name: sanitizeUntrustedText(restaurant.name).sanitized,
+        cuisine: restaurant.cuisine,
+        city: restaurant.city,
+        isOpen: restaurant.isOpen,
+      },
+      dishes,
+    };
+  },
+
+  async addGroupOrderItem(
+    code: string,
+    input: { participantName: string; dishId: string; quantity: number; allergens?: string[] }
+  ) {
+    const participant = input.participantName.trim().slice(0, 40);
+    if (!participant) {
+      throw new AppError(400, "VALIDATION_ERROR", "Participant name is required.");
+    }
+    const dish = await prisma.dish.findUnique({
+      where: { id: input.dishId },
+      include: { restaurant: true },
+    });
+    if (!dish) {
+      throw new AppError(404, "DISH_NOT_FOUND", `Dish ${input.dishId} not found.`);
+    }
+    if (!dish.restaurant.isOpen) {
+      throw new AppError(
+        400,
+        "RESTAURANT_CLOSED",
+        `${dish.restaurant.name} is currently closed and cannot accept items.`
+      );
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const group = await tx.groupOrder.findUnique({
+        where: { code },
+        include: { hostUser: { select: { diet: true, allergens: true } }, items: true },
+      });
+      if (!group) {
+        throw new AppError(404, "GROUP_ORDER_NOT_FOUND", `Group order ${code} not found`);
+      }
+      if (group.status !== "OPEN") {
+        throw new AppError(400, "GROUP_LOCKED", "This group order is already closed.");
+      }
+      if (dish.restaurant.city !== group.city) {
+        throw new AppError(
+          400,
+          "CITY_MISMATCH",
+          `${dish.restaurant.name} is in ${dish.restaurant.city}, outside group city ${group.city}.`
+        );
+      }
+
+      const combinedAllergens = normalizeAllergens([
+        ...group.hostUser.allergens,
+        ...(input.allergens ?? []),
+      ]);
+      const safety = checkDishSafety(dish, group.hostUser.diet, combinedAllergens);
+      if (!safety.safe) {
+        throw new AppError(400, "SAFETY_VIOLATION", safety.reasons.join(" "), {
+          reasons: safety.reasons,
+        });
+      }
+
+      if (group.restaurantId && group.restaurantId !== dish.restaurantId && group.items.length > 0) {
+        throw new AppError(
+          409,
+          "RESTAURANT_CONFLICT",
+          "Group order is locked to another restaurant. Add items from the group's chosen restaurant."
+        );
+      }
+
+      await tx.groupOrder.update({
+        where: { id: group.id },
+        data: { restaurantId: dish.restaurantId },
+      });
+
+      const existingItem = await tx.groupOrderItem.findUnique({
+        where: {
+          groupOrderId_participantName_dishId: {
+            groupOrderId: group.id,
+            participantName: participant,
+            dishId: dish.id,
+          },
+        },
+      });
+      if (existingItem) {
+        await tx.groupOrderItem.update({
+          where: { id: existingItem.id },
+          data: { quantity: existingItem.quantity + input.quantity },
+        });
+      } else {
+        await tx.groupOrderItem.create({
+          data: {
+            groupOrderId: group.id,
+            participantName: participant,
+            dishId: dish.id,
+            quantity: input.quantity,
+          },
+        });
+      }
+    });
+
+    return commerceService.getGroupOrderPublic(code);
+  },
+
+  async removeGroupOrderItem(code: string, itemId: string) {
+    await prisma.$transaction(async (tx) => {
+      const group = await tx.groupOrder.findUnique({ where: { code } });
+      if (!group) {
+        throw new AppError(404, "GROUP_ORDER_NOT_FOUND", `Group order ${code} not found`);
+      }
+      await tx.groupOrderItem.deleteMany({
+        where: { id: itemId, groupOrderId: group.id },
+      });
+      const remaining = await tx.groupOrderItem.count({ where: { groupOrderId: group.id } });
+      if (remaining === 0) {
+        await tx.groupOrder.update({ where: { id: group.id }, data: { restaurantId: null } });
+      }
+    });
+    return commerceService.getGroupOrderPublic(code);
+  },
+
+  async syncGroupOrderToCart(hostUserId: string, code: string) {
+    const group = await prisma.groupOrder.findUnique({
+      where: { code },
+      include: {
+        hostUser: { select: { diet: true, allergens: true } },
+        restaurant: true,
+        items: { include: { dish: { include: { restaurant: true } } } },
+      },
+    });
+    if (!group || group.hostUserId !== hostUserId) {
+      throw new AppError(403, "FORBIDDEN", "Only the group order host can sync items into checkout cart.");
+    }
+    if (!group.restaurantId || group.items.length === 0) {
+      throw new AppError(400, "EMPTY_GROUP", "No items have been added to this group order yet.");
+    }
+    if (group.restaurant && !group.restaurant.isOpen) {
+      throw new AppError(400, "RESTAURANT_CLOSED", `${group.restaurant.name} is currently closed.`);
+    }
+
+    const qtyByDish = new Map<string, number>();
+    for (const item of group.items) {
+      if (!item.dish.restaurant.isOpen) {
+        throw new AppError(400, "RESTAURANT_CLOSED", `${item.dish.restaurant.name} is currently closed.`);
+      }
+      const safety = checkDishSafety(item.dish, group.hostUser.diet, group.hostUser.allergens);
+      if (!safety.safe) {
+        throw new AppError(400, "SAFETY_VIOLATION", safety.reasons.join(" "), {
+          reasons: safety.reasons,
+        });
+      }
+      qtyByDish.set(item.dishId, (qtyByDish.get(item.dishId) ?? 0) + item.quantity);
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const cart = await tx.cart.upsert({
+        where: { userId: hostUserId },
+        update: {},
+        create: { userId: hostUserId },
+      });
+      await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+      await tx.cart.update({
+        where: { id: cart.id },
+        data: { restaurantId: group.restaurantId, version: { increment: 1 } },
+      });
+      for (const [dishId, quantity] of qtyByDish.entries()) {
+        await tx.cartItem.create({
+          data: { cartId: cart.id, dishId, quantity },
+        });
+      }
+    });
+
+    return commerceService.viewCart(hostUserId);
   },
 };

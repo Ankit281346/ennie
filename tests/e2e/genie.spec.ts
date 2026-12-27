@@ -109,4 +109,49 @@ test.describe("Twiggy Genie Comprehensive E2E Browser Suite", () => {
     await expect(page.getByText(/has been placed!/i)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(/ORD-[A-Z0-9]+/).first()).toBeVisible({ timeout: 10_000 });
   });
+
+  test("supports Hinglish ordering + 'Haan' confirmation, context weather picks, voice controls, and shared Group Orders", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Start Isolated Session" }).click();
+    await expect(page.getByText("What are you craving today?")).toBeVisible({ timeout: 10_000 });
+
+    // Verify Time-of-Day & Weather suggestion card and Voice controls are visible
+    await expect(page.getByText(/°C/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTitle(/Voice Auto-Reply/i)).toBeVisible();
+    await expect(page.getByTitle(/Speak order/i)).toBeVisible();
+
+    // Test Hinglish multi-turn ordering & Hinglish 'Haan' confirmation
+    const chatInput = page.getByPlaceholder(/Ask Genie to find dishes/i);
+    await chatInput.fill("Bhai 300 ke andar kuch teekha veg bhej do 30 min me, bina mungfali");
+    await page.locator('form button[type="submit"]').click();
+    await expect(page.getByText(/Order Preview Ready/i)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: /Speak/i }).first()).toBeVisible();
+
+    await chatInput.fill("Haan");
+    await page.locator('form button[type="submit"]').click();
+    await expect(page.getByText(/place ho gaya hai|has been placed/i)).toBeVisible({ timeout: 15_000 });
+
+    // Test Group Order shared link in second friend tab
+    await page.getByRole("button", { name: /\+ Share Link/i }).click();
+    await expect(page.getByText(/GRP-[A-Z0-9]+/).first()).toBeVisible({ timeout: 10_000 });
+    const groupHref = await page.getByTitle("Open friend invite page").getAttribute("href");
+    expect(groupHref).toMatch(/^\/group\/GRP-/);
+
+    const friendPage = await context.newPage();
+    await friendPage.goto(groupHref!);
+    await expect(friendPage.getByText(/Shared Basket/i)).toBeVisible({ timeout: 10_000 });
+    await friendPage.getByPlaceholder("e.g. Riya").fill("Riya");
+    await friendPage.getByRole("button", { name: /Add to Group/i }).first().click();
+    await expect(friendPage.getByText("Riya", { exact: true }).first()).toBeVisible({ timeout: 10_000 });
+    await friendPage.close();
+
+    // Host clicks Sync to Cart and sees friend item in Live Cart
+    const syncBtn = page.getByRole("button", { name: /Sync to Cart/i });
+    await expect(syncBtn).toBeEnabled({ timeout: 10_000 });
+    await syncBtn.click();
+    await expect(page.getByText(/Synced .* group items/i)).toBeVisible({ timeout: 10_000 });
+  });
 });

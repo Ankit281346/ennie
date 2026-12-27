@@ -191,6 +191,39 @@ export async function registerCommerceRoutes(app: FastifyInstance) {
     return reply.status(201).send({ token: result.token });
   });
 
+  // Shareable Group Order public friend endpoints (unguessable GRP-... join code, zero host PII)
+  app.get("/api/group-orders/:code", async (request) => {
+    const params = z.object({ code: z.string().min(1) }).parse(request.params);
+    return commerceService.getGroupOrderPublic(params.code);
+  });
+
+  app.get("/api/group-orders/:code/restaurants/:restaurantId/menu", async (request) => {
+    const params = z
+      .object({ code: z.string().min(1), restaurantId: z.string().min(1) })
+      .parse(request.params);
+    return commerceService.getGroupMenuPublic(params.code, params.restaurantId);
+  });
+
+  app.post("/api/group-orders/:code/items", async (request) => {
+    const params = z.object({ code: z.string().min(1) }).parse(request.params);
+    const body = z
+      .object({
+        participantName: z.string().min(1).max(40),
+        dishId: z.string().min(1),
+        quantity: z.number().int().positive().max(20).default(1),
+        allergens: z.array(z.string()).optional(),
+      })
+      .parse(request.body);
+    return commerceService.addGroupOrderItem(params.code, body);
+  });
+
+  app.delete("/api/group-orders/:code/items/:itemId", async (request) => {
+    const params = z
+      .object({ code: z.string().min(1), itemId: z.string().min(1) })
+      .parse(request.params);
+    return commerceService.removeGroupOrderItem(params.code, params.itemId);
+  });
+
   // Authenticated routes
   app.register(async (authed) => {
     authed.addHook("preHandler", authenticateRequest);
@@ -430,6 +463,29 @@ export async function registerCommerceRoutes(app: FastifyInstance) {
         },
       });
       return reply.status(201).send(msg);
+    });
+
+    // Context-aware time-of-day & weather suggestions
+    authed.get("/api/suggestions/context", async (request) => {
+      const query = z.object({ city: z.string().optional() }).parse(request.query ?? {});
+      return commerceService.getContextualSuggestions(request.userId!, query.city);
+    });
+
+    // Host Group Order management (only host can create/list/sync into checkout cart)
+    authed.get("/api/group-orders", async (request) => {
+      const groups = await commerceService.listHostGroupOrders(request.userId!);
+      return { groups };
+    });
+
+    authed.post("/api/group-orders", async (request, reply) => {
+      const body = z.object({ title: z.string().optional() }).parse(request.body ?? {});
+      const group = await commerceService.createGroupOrder(request.userId!, body.title);
+      return reply.status(201).send(group);
+    });
+
+    authed.post("/api/group-orders/:code/sync-to-cart", async (request) => {
+      const params = z.object({ code: z.string().min(1) }).parse(request.params);
+      return commerceService.syncGroupOrderToCart(request.userId!, params.code);
     });
   });
 }

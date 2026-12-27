@@ -20,6 +20,15 @@ import {
   LogOut,
   Sun,
   Moon,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  Users,
+  Copy,
+  CloudSun,
+  ExternalLink,
+  RefreshCw,
 } from "lucide-react";
 import { DishCard } from "@/components/DishCard";
 import { ToolTracePanel } from "@/components/ToolTracePanel";
@@ -30,7 +39,7 @@ const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 const SUGGESTED_PROMPTS = [
   "Order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
   "Get me a light jain lunch",
-  "A vegetarian dinner without dairy under 350",
+  "Bhai 300 ke andar kuch teekha veg bhej do 30 min me, bina mungfali",
   "Order 10 paneer biryanis for the office",
 ];
 
@@ -151,6 +160,41 @@ export default function HomePage() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [engineInfo, setEngineInfo] = useState<{ mode: string; provider: string } | null>(null);
   const [isDark, setIsDark] = useState(false);
+  const [voiceAutoSpeak, setVoiceAutoSpeak] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const [contextSuggestions, setContextSuggestions] = useState<{
+    city: string;
+    mealTime: { period: string; label: string };
+    weather: { tempC: number; condition: string; tag: string; cravingHint: string };
+    picks: Array<DishCardType & { contextReason?: string }>;
+    suggestedPrompts: string[];
+  } | null>(null);
+  const [activeGroup, setActiveGroup] = useState<{
+    code: string;
+    title: string;
+    participants: string[];
+    items: Array<{ id: string; participantName: string; dishName: string; quantity: number; lineTotal: number }>;
+    subtotal: number;
+  } | null>(null);
+  const [copiedGroupLink, setCopiedGroupLink] = useState(false);
+
+  const speakText = useCallback((rawText: string) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const cleaned = rawText
+        .replace(/\*\*|`/g, "")
+        .replace(/₹/g, "rupees ")
+        .replace(/•/g, ", ");
+      const utter = new SpeechSynthesisUtterance(cleaned);
+      utter.lang = "en-IN";
+      utter.rate = 1.03;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // ignore unsupported TTS engines
+    }
+  }, []);
 
   const toggleTheme = () => {
     const next = !isDark;
@@ -200,16 +244,18 @@ export default function HomePage() {
   const refreshWorkspace = useCallback(async () => {
     if (!authenticated) return;
     try {
-      const [p, c, o, convs] = await Promise.all([
+      const [p, c, o, convs, ctxSugg] = await Promise.all([
         authedFetch("/api/profile"),
         authedFetch("/api/cart"),
         authedFetch("/api/orders"),
         authedFetch("/api/conversations"),
+        authedFetch("/api/suggestions/context").catch(() => null),
       ]);
       setProfile(p);
       setCart(c);
       setOrders(o.orders || []);
       setConversations(convs.conversations || []);
+      if (ctxSugg) setContextSuggestions(ctxSugg);
     } catch {
       // Session may have expired
     }
@@ -242,9 +288,17 @@ export default function HomePage() {
       authedFetch("/api/orders")
         .then((o) => setOrders(o.orders || []))
         .catch(() => {});
-    }, 6000);
+      if (activeGroup?.code) {
+        fetch(`${API_URL}/api/group-orders/${encodeURIComponent(activeGroup.code)}`)
+          .then(async (r) => (r.ok ? r.json() : null))
+          .then((g) => {
+            if (g) setActiveGroup(g);
+          })
+          .catch(() => {});
+      }
+    }, 5000);
     return () => clearInterval(interval);
-  }, [authenticated, authedFetch]);
+  }, [authenticated, authedFetch, activeGroup?.code]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -484,6 +538,10 @@ export default function HomePage() {
         }).catch(() => {});
       }
 
+      if (voiceAutoSpeak && finalText) {
+        speakText(finalText);
+      }
+
       const o = await authedFetch("/api/orders");
       setOrders(o.orders || []);
     } catch (err) {
@@ -590,6 +648,89 @@ export default function HomePage() {
       setOrders(o.orders || []);
     } catch (err) {
       setStatusMessage(err instanceof Error ? err.message : "Cancel failed");
+    }
+  };
+
+  const toggleVoiceInput = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        maxAlternatives: number;
+        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        maxAlternatives: number;
+        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setStatusMessage("Browser voice input unavailable here — type English or Hinglish anytime.");
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = "en-IN";
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.onresult = (event) => {
+      const last = event.results[event.results.length - 1];
+      const transcript = last?.[0]?.transcript || "";
+      setInput(transcript);
+      if (last?.isFinal && transcript.trim()) {
+        setIsListening(false);
+        sendMessage(transcript);
+      }
+    };
+    rec.onerror = () => setIsListening(false);
+    rec.onend = () => setIsListening(false);
+    recognitionRef.current = rec;
+    setIsListening(true);
+    rec.start();
+  };
+
+  const handleStartGroupOrder = async () => {
+    try {
+      setStatusMessage(null);
+      const group = await authedFetch("/api/group-orders", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setActiveGroup(group);
+      setStatusMessage(`Group order ${group.code} created! Share the link with friends.`);
+    } catch (err) {
+      setStatusMessage(err instanceof Error ? err.message : "Could not start group order");
+    }
+  };
+
+  const handleSyncGroupOrder = async () => {
+    if (!activeGroup) return;
+    try {
+      setStatusMessage(null);
+      const synced = await authedFetch(`/api/group-orders/${activeGroup.code}/sync-to-cart`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setCart(synced);
+      setPreview(null);
+      setStatusMessage(`Synced ${activeGroup.items.length} group items into your Live Cart!`);
+    } catch (err) {
+      setStatusMessage(err instanceof Error ? err.message : "Could not sync group items");
     }
   };
 
@@ -1010,6 +1151,24 @@ export default function HomePage() {
               </span>
               <button
                 type="button"
+                onClick={() => {
+                  const next = !voiceAutoSpeak;
+                  setVoiceAutoSpeak(next);
+                  if (!next && typeof window !== "undefined" && "speechSynthesis" in window) {
+                    window.speechSynthesis.cancel();
+                  }
+                }}
+                title={voiceAutoSpeak ? "Voice Auto-Reply ON" : "Voice Auto-Reply OFF"}
+                className={`p-1.5 rounded-sm border transition-colors ${
+                  voiceAutoSpeak
+                    ? "border-accent bg-accent-muted text-accent"
+                    : "border-surfaceBorder bg-surfaceLow text-mutedFg hover:text-foreground"
+                }`}
+              >
+                {voiceAutoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
                 onClick={toggleTheme}
                 title="Toggle Light / Dark Theme"
                 className="p-1.5 rounded-sm border border-surfaceBorder bg-surfaceLow text-mutedFg hover:text-foreground transition-colors"
@@ -1036,6 +1195,57 @@ export default function HomePage() {
                     <code className="font-mono text-accent">/mcp</code> server.
                   </p>
                 </div>
+
+                {contextSuggestions && (
+                  <div className="rounded-md border border-surfaceBorder bg-surface p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-2 text-xs font-semibold text-foreground">
+                        <CloudSun className="w-4 h-4 text-accent" />
+                        <span>
+                          {contextSuggestions.mealTime.label} · {contextSuggestions.weather.tempC}°C{" "}
+                          {contextSuggestions.weather.condition} ({contextSuggestions.city})
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-mutedFg">
+                        {contextSuggestions.weather.cravingHint}
+                      </span>
+                    </div>
+                    {contextSuggestions.picks.length > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {contextSuggestions.picks.slice(0, 2).map((pick) => (
+                          <button
+                            key={pick.id}
+                            type="button"
+                            onClick={() => handleAddDish(pick.id)}
+                            className="flex items-center justify-between gap-2 p-2.5 rounded-sm border border-surfaceBorder bg-surfaceLow hover:bg-surfaceHover text-left text-xs transition-colors"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold truncate text-foreground">{pick.name}</p>
+                              <p className="text-[11px] text-mutedFg truncate">
+                                {pick.restaurantName} · {pick.etaMinutes} min
+                              </p>
+                            </div>
+                            <span className="font-mono font-semibold text-accent shrink-0">
+                              + ₹{pick.price}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {contextSuggestions.suggestedPrompts.map((cp) => (
+                        <button
+                          key={cp}
+                          type="button"
+                          onClick={() => sendMessage(cp)}
+                          className="text-[11px] px-2.5 py-1 rounded-full border border-surfaceBorder bg-surfaceLow hover:bg-surfaceHover text-foreground"
+                        >
+                          {cp}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid sm:grid-cols-2 gap-3">
                   {SUGGESTED_PROMPTS.map((prompt) => (
@@ -1077,6 +1287,18 @@ export default function HomePage() {
                         : isStreaming && m.role === "assistant"
                           ? "Thinking…"
                           : ""}
+                      {m.role === "assistant" && m.content && (
+                        <div className="pt-1 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => speakText(m.content)}
+                            title="Speak reply aloud"
+                            className="inline-flex items-center gap-1 text-[11px] text-mutedFg hover:text-accent"
+                          >
+                            <Volume2 className="w-3 h-3" /> Speak
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     {m.role === "assistant" && m.cards && m.cards.length > 0 && (
@@ -1114,9 +1336,21 @@ export default function HomePage() {
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask Genie to find dishes, adjust quantities, or track orders..."
+                placeholder="Ask Genie to find dishes in English or Hinglish, or tap mic..."
                 className="flex-1 rounded-sm bg-surfaceLow border border-surfaceBorder px-4 py-3 text-sm text-foreground focus:outline-none focus:border-accent"
               />
+              <button
+                type="button"
+                onClick={toggleVoiceInput}
+                title={isListening ? "Stop listening" : "Speak order (English / Hinglish)"}
+                className={`p-3 rounded-sm border transition-colors ${
+                  isListening
+                    ? "border-accent bg-accent text-white animate-pulse"
+                    : "border-surfaceBorder bg-surfaceLow text-mutedFg hover:text-foreground"
+                }`}
+              >
+                {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              </button>
               <button
                 type="submit"
                 disabled={isStreaming || !input.trim()}
@@ -1150,6 +1384,80 @@ export default function HomePage() {
                 {statusMessage}
               </div>
             )}
+
+            {/* Shared Group Order Card */}
+            <div className="rounded-md border border-surfaceBorder bg-surface p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                  <Users className="w-3.5 h-3.5 text-accent" />
+                  Group Order
+                </span>
+                {!activeGroup ? (
+                  <button
+                    type="button"
+                    onClick={handleStartGroupOrder}
+                    className="text-[11px] font-semibold px-2.5 py-1 rounded-sm bg-accent-muted text-accent hover:bg-accent hover:text-white transition-colors"
+                  >
+                    + Share Link
+                  </button>
+                ) : (
+                  <span className="font-mono text-[11px] text-safe font-semibold">
+                    {activeGroup.code}
+                  </span>
+                )}
+              </div>
+
+              {activeGroup && (
+                <div className="space-y-2 text-[11px]">
+                  <div className="flex items-center gap-1.5">
+                    <code className="flex-1 font-mono bg-surfaceLow border border-surfaceBorder px-2 py-1 rounded-sm truncate">
+                      {typeof window !== "undefined"
+                        ? `${window.location.origin}/group/${activeGroup.code}`
+                        : `/group/${activeGroup.code}`}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = `${window.location.origin}/group/${activeGroup.code}`;
+                        navigator.clipboard?.writeText(url);
+                        setCopiedGroupLink(true);
+                        setTimeout(() => setCopiedGroupLink(false), 1800);
+                      }}
+                      title="Copy invite link"
+                      className="p-1.5 rounded-sm border border-surfaceBorder bg-surfaceLow hover:bg-surfaceHover"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                    <a
+                      href={`/group/${activeGroup.code}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Open friend invite page"
+                      className="p-1.5 rounded-sm border border-surfaceBorder bg-surfaceLow hover:bg-surfaceHover"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                  {copiedGroupLink && (
+                    <span className="text-safe font-medium block">Link copied!</span>
+                  )}
+                  <div className="flex items-center justify-between text-mutedFg">
+                    <span>
+                      {activeGroup.participants.length} friend(s) · {activeGroup.items.length} item(s) · ₹
+                      {activeGroup.subtotal}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={activeGroup.items.length === 0}
+                      onClick={handleSyncGroupOrder}
+                      className="inline-flex items-center gap-1 font-semibold px-2 py-1 rounded-sm bg-safe-bg text-safe-fg disabled:opacity-40"
+                    >
+                      <RefreshCw className="w-3 h-3" /> Sync to Cart
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {cart.items.length === 0 ? (
               <div className="text-center py-12 space-y-2 text-mutedFg">

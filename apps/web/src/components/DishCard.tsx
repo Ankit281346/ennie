@@ -29,7 +29,7 @@ const KNOWN_DISH_SLUGS = new Set([
   "veg-thali-coastal",
 ]);
 
-function getDishImagePath(name: string): string | null {
+export function getDishImagePath(name: string): string | null {
   const base = name.startsWith("Veg Thali (Coastal)")
     ? "Veg Thali (Coastal)"
     : name.replace(/\s*\([^)]*\)\s*$/, "").trim();

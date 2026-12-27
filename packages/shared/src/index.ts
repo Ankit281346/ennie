@@ -271,3 +271,110 @@ export const EvalTokenRequestSchema = z.object({
   city: z.string().min(1),
   budget: z.number().int().positive().default(500),
 });
+
+const HINGLISH_HINT_RE =
+  /\b(karo|kar\s*do|bhejo|bhej\s*do|chahiye|chahie|teekha|tikha|kam\s+teekha|meetha|mitha|thanda|garam|pyaz|lehsun|mungfali|moongfali|shakahari|anda|ande|ke\s+andar|rupay|rupaye|rupaiye|haan|haa|haanji|bilkul|kaha|kahan|pahuncha|badal|hata|do\s+plate|ek\s+aur|bina|khana|nasta|nashta|dopahar|raat|mausam|doston|saath|abhi|mangwa|manga|mangwao|mangao)\b/i;
+
+export function detectHinglish(text: string): boolean {
+  return HINGLISH_HINT_RE.test(text);
+}
+
+export interface MealTimeContext {
+  period: "breakfast" | "lunch" | "evening_snacks" | "dinner" | "late_night";
+  label: string;
+  istHour: number;
+  boostKeywords: string[];
+  preferredCuisines: string[];
+}
+
+export function getMealTimeContext(now: Date = new Date()): MealTimeContext {
+  // Compute India Standard Time (UTC+5:30) reliably regardless of host server timezone
+  const utcMs = now.getTime() + now.getTimezoneOffset() * 60_000;
+  const istDate = new Date(utcMs + 5.5 * 60 * 60_000);
+  const istHour = istDate.getHours();
+
+  if (istHour >= 6 && istHour < 11) {
+    return {
+      period: "breakfast",
+      label: "Morning Breakfast",
+      istHour,
+      boostKeywords: ["idli", "dosa", "vada", "upma", "paratha", "poha", "custard"],
+      preferredCuisines: ["South Indian", "North Indian", "Healthy"],
+    };
+  }
+  if (istHour >= 11 && istHour < 16) {
+    return {
+      period: "lunch",
+      label: "Afternoon Lunch",
+      istHour,
+      boostKeywords: ["thali", "biryani", "rice", "dal", "paneer", "bowl", "khichdi"],
+      preferredCuisines: ["North Indian", "Biryani", "South Indian", "Healthy"],
+    };
+  }
+  if (istHour >= 16 && istHour < 19) {
+    return {
+      period: "evening_snacks",
+      label: "Evening Snacks",
+      istHour,
+      boostKeywords: ["puri", "chaat", "bhel", "vada", "dabeli", "pav", "roll", "brownie"],
+      preferredCuisines: ["Street Food", "South Indian", "Desserts"],
+    };
+  }
+  if (istHour >= 19 && istHour < 23) {
+    return {
+      period: "dinner",
+      label: "Dinner Time",
+      istHour,
+      boostKeywords: ["biryani", "paneer", "chicken", "dal", "noodles", "curry", "thali"],
+      preferredCuisines: ["North Indian", "Biryani", "Chinese", "Seafood"],
+    };
+  }
+  return {
+    period: "late_night",
+    label: "Late-Night Cravings",
+    istHour,
+    boostKeywords: ["biryani", "roll", "noodles", "fried rice", "brownie", "jamun"],
+    preferredCuisines: ["Biryani", "Chinese", "Desserts", "Street Food"],
+  };
+}
+
+export interface WeatherMoodContext {
+  condition: string;
+  tag: "rainy" | "hot" | "cool" | "pleasant";
+  cravingHint: string;
+  boostKeywords: string[];
+}
+
+export function mapWeatherCodeToContext(weatherCode: number, tempC: number): WeatherMoodContext {
+  // WMO weather codes >= 51 cover drizzle, rain, showers, thunderstorms
+  if (weatherCode >= 51) {
+    return {
+      condition: "Rainy",
+      tag: "rainy",
+      cravingHint: "Warm & comforting picks for rainy weather",
+      boostKeywords: ["masala", "vada", "pav", "khichdi", "roll", "chilli", "biryani", "curry"],
+    };
+  }
+  if (tempC >= 30) {
+    return {
+      condition: "Warm & Sunny",
+      tag: "hot",
+      cravingHint: "Light, refreshing meals to beat the heat",
+      boostKeywords: ["salad", "custard", "rasmalai", "idli", "chaat", "lemon", "quinoa"],
+    };
+  }
+  if (tempC <= 21) {
+    return {
+      condition: "Cool Breeze",
+      tag: "cool",
+      cravingHint: "Hot, rich comfort food for cool weather",
+      boostKeywords: ["paratha", "rogan", "butter", "biryani", "makhani", "khichdi", "jamun"],
+    };
+  }
+  return {
+    condition: "Clear & Pleasant",
+    tag: "pleasant",
+    cravingHint: "Chef-rated crowd favorites for the weather",
+    boostKeywords: ["dosa", "paneer", "biryani", "chaat", "bowl"],
+  };
+}

@@ -12,9 +12,8 @@
   },
   "dependencies": {
     "@prisma/client": "^6.3.1",
-    "@twiggy/shared": "*"
-  },
-  "devDependencies": {
+    "@twiggy/shared": "*",
+    "@types/node": "^22.13.4",
     "prisma": "^6.3.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3"

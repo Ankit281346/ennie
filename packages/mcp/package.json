@@ -12,9 +12,8 @@
     "@modelcontextprotocol/sdk": "^1.12.0",
     "@twiggy/db": "*",
     "@twiggy/shared": "*",
+    "@types/node": "^22.13.4",
+    "typescript": "^5.7.3",
     "zod": "^3.24.2"
-  },
-  "devDependencies": {
-    "typescript": "^5.7.3"
   }
 }

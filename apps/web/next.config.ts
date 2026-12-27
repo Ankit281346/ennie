@@ -11,6 +11,23 @@ const nextConfig: NextConfig = {
     };
     return config;
   },
+  async rewrites() {
+    const apiBase = (
+      process.env.API_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      "http://localhost:4000"
+    ).replace(/\/+$/, "");
+    return {
+      beforeFiles: [],
+      afterFiles: [
+        {
+          source: "/api/:path*",
+          destination: `${apiBase}/api/:path*`,
+        },
+      ],
+      fallback: [],
+    };
+  },
 };
 
 export default nextConfig;

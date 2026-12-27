@@ -25,7 +25,7 @@ import { DishCard } from "@/components/DishCard";
 import { ToolTracePanel } from "@/components/ToolTracePanel";
 import type { DishCard as DishCardType, ToolTrace } from "@/lib/genie-agent";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 
 const SUGGESTED_PROMPTS = [
   "Order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",

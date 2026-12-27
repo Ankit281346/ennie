@@ -9,8 +9,6 @@ import {
   Loader2,
   Terminal,
   Shield,
-  Ban,
-  Leaf,
 } from "lucide-react";
 import type { ToolTrace } from "@/lib/genie-agent";
 
@@ -43,32 +41,18 @@ export function ToolTracePanel({
   const sanitizedCount = traces.filter((t) => hasSanitizedInjection(t.result)).length;
   const blockedCount = traces.filter((t) => t.isError).length;
   const totalMs = traces.reduce((s, t) => s + (t.durationMs || 0), 0);
-  const keyTrace =
-    traces.find((t) => t.isError) ||
-    traces.find((t) => hasSanitizedInjection(t.result)) ||
-    traces[0];
-  const toolChain =
-    traces.length > 0
-      ? traces
-          .map((t) => t.tool)
-          .slice(0, 3)
-          .join(" → ") + (traces.length > 3 ? ` → +${traces.length - 3}` : "")
-      : activeTool?.tool || "";
 
   return (
-    <div className="my-2 rounded-md border border-[var(--inverse-surface)] bg-[var(--inverse-surface)] text-[var(--inverse-on-surface)] text-xs overflow-hidden">
+    <article className="my-2 rounded-md bg-surface border border-surfaceBorder p-3.5 flex flex-col gap-2.5 text-xs">
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="w-full px-3 py-2 border-b border-white/15 flex items-center justify-between gap-2 text-left hover:bg-white/5 transition-colors"
+        className="w-full flex items-center justify-between gap-2 text-left hover:opacity-90 transition-opacity"
       >
-        <span className="inline-flex items-center gap-2 min-w-0">
-          <Terminal className="w-4 h-4 text-[#8BD79B] shrink-0" />
-          <span className="font-mono text-[13px] font-medium truncate">
-            MCP Tool Trace · {toolChain}
-          </span>
-          <span className="font-mono text-[12px] opacity-70 tabular-nums shrink-0">
-            {totalMs} ms
+        <span className="inline-flex items-center gap-1.5 min-w-0">
+          <Terminal className="w-4 h-4 text-accentInk shrink-0" />
+          <span className="font-semibold text-foreground truncate">
+            MCP Tool Trace ({traces.length} calls · {totalMs}ms)
           </span>
         </span>
         <span className="inline-flex items-center gap-2 shrink-0">
@@ -78,48 +62,63 @@ export function ToolTracePanel({
               hasError ? "bg-danger-bg text-danger-fg" : "bg-safe-bg text-safe-fg"
             }`}
           >
-            {hasError ? "GUARDRAIL BLOCKED" : "3 GUARDRAILS ENFORCED"}
+            {hasError ? "GUARDRAIL BLOCKED" : "GUARDRAILS PASSED"}
           </span>
           {expanded ? (
-            <ChevronDown className="w-3.5 h-3.5 opacity-75" />
+            <ChevronDown className="w-3.5 h-3.5 text-mutedFg" />
           ) : (
-            <ChevronRight className="w-3.5 h-3.5 opacity-75" />
+            <ChevronRight className="w-3.5 h-3.5 text-mutedFg" />
           )}
         </span>
       </button>
 
       {!expanded && (
-        <div className="p-3 flex flex-col gap-2">
-          {keyTrace && (
-            <code className="block font-mono text-[12px] opacity-85 truncate">
-              {JSON.stringify(keyTrace.args)}
-            </code>
+        <div className="flex flex-col gap-1.5">
+          {traces.slice(0, 3).map((t, idx) => (
+            <div
+              key={t.id}
+              className="rounded bg-background border border-surfaceBorder px-2.5 py-1.5 flex items-center justify-between gap-2 font-mono text-[11px]"
+            >
+              <span className="text-foreground truncate">
+                {idx + 1}. {t.tool}({JSON.stringify(t.args)})
+              </span>
+              <span
+                className={`tabular-nums shrink-0 font-medium ${
+                  t.isError
+                    ? "text-danger"
+                    : hasSanitizedInjection(t.result)
+                      ? "text-warning"
+                      : "text-safe"
+                }`}
+              >
+                {t.isError
+                  ? `blocked · ${t.durationMs}ms`
+                  : hasSanitizedInjection(t.result)
+                    ? `injection stripped · ${t.durationMs}ms`
+                    : `${t.durationMs}ms`}
+              </span>
+            </div>
+          ))}
+          {traces.length > 3 && (
+            <p className="text-[11px] font-mono text-mutedFg">
+              + {traces.length - 3} more MCP calls (click to inspect all)
+            </p>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-white/15">
-            <div className="flex items-center gap-1.5">
-              <Leaf className="w-3.5 h-3.5 text-[#8BD79B] shrink-0" />
-              <span className="font-mono text-[12px] opacity-90 truncate">
-                Diet & allergen check
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Ban className="w-3.5 h-3.5 text-[#FFB4AB] shrink-0" />
-              <span className="font-mono text-[12px] opacity-90 truncate">
-                {blockedCount > 0 ? `Blocked: ${blockedCount} unsafe` : "0 violations"}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Shield className="w-3.5 h-3.5 text-[#A0CAFF] shrink-0" />
-              <span className="font-mono text-[12px] opacity-90 truncate">
+          {(sanitizedCount > 0 || blockedCount > 0) && (
+            <div className="rounded bg-warning-bg text-warning-fg px-2.5 py-1.5 flex items-center gap-1.5 text-[11px]">
+              <Shield className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Injection Shield:{" "}
                 {sanitizedCount > 0
-                  ? `${sanitizedCount} injection stripped`
-                  : `${traces.length} calls verified`}
+                  ? `stripped hidden instructions across ${sanitizedCount} restaurant payload(s)`
+                  : `blocked ${blockedCount} unsafe request(s) via backend guardrails`}
+                .
               </span>
             </div>
-          </div>
+          )}
           {activeTool && (
-            <div className="flex items-center gap-2 opacity-80 font-mono text-[12px]">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#8BD79B]" />
+            <div className="flex items-center gap-2 text-mutedFg font-mono text-[11px] pt-0.5">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-accentInk" />
               Running {activeTool.tool}…
             </div>
           )}
@@ -127,7 +126,7 @@ export function ToolTracePanel({
       )}
 
       {expanded && (
-        <div className="divide-y divide-white/15 max-h-60 overflow-y-auto">
+        <div className="divide-y divide-surfaceBorder max-h-60 overflow-y-auto border-t border-surfaceBorder pt-1">
           {traces.map((t) => {
             const sanitized = hasSanitizedInjection(t.result);
             const errMsg =
@@ -135,33 +134,33 @@ export function ToolTracePanel({
                 ? String((t.result as Record<string, unknown>).error || "BLOCKED")
                 : null;
             return (
-              <div key={t.id} className="p-3 space-y-1.5">
+              <div key={t.id} className="py-2.5 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[12px] font-medium">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[12px] font-medium text-foreground">
                     {t.isError ? (
-                      <AlertTriangle className="w-3.5 h-3.5 text-[#FFB4AB] shrink-0" />
+                      <AlertTriangle className="w-3.5 h-3.5 text-danger shrink-0" />
                     ) : (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#8BD79B] shrink-0" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-safe shrink-0" />
                     )}
                     {t.tool}
                   </span>
-                  <span className="text-[11px] font-mono opacity-70 tabular-nums">
+                  <span className="text-[11px] font-mono text-mutedFg tabular-nums">
                     {t.durationMs} ms
                   </span>
                 </div>
-                <code className="block font-mono text-[12px] opacity-80 break-all">
+                <code className="block font-mono text-[11px] text-mutedFg break-all">
                   {JSON.stringify(t.args)}
                 </code>
                 {(sanitized || errMsg) && (
-                  <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-white/15">
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
                     {errMsg && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-danger-bg text-danger-fg">
                         BLOCKED: {errMsg}
                       </span>
                     )}
                     {sanitized && (
-                      <span className="inline-flex items-center gap-1 text-[12px] text-[#A0CAFF]">
-                        <Shield className="w-3.5 h-3.5 shrink-0" />
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-warning-bg text-warning-fg text-[11px]">
+                        <Shield className="w-3 h-3 shrink-0" />
                         Injection stripped from untrusted metadata.
                       </span>
                     )}
@@ -172,13 +171,13 @@ export function ToolTracePanel({
           })}
 
           {activeTool && (
-            <div className="px-3 py-2 flex items-center gap-2 opacity-80 font-mono text-[12px]">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#8BD79B]" />
+            <div className="py-2 flex items-center gap-2 text-mutedFg font-mono text-[11px]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-accentInk" />
               Running {activeTool.tool}…
             </div>
           )}
         </div>
       )}
-    </div>
+    </article>
   );
 }

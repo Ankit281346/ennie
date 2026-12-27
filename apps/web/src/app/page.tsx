@@ -748,7 +748,7 @@ export default function HomePage() {
         <div className="w-full max-w-md rounded-md border border-surfaceBorder bg-surface p-6 shadow-2xl space-y-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-sm bg-accent text-white flex items-center justify-center">
+              <div className="w-10 h-10 rounded-md bg-accent text-[#241912] flex items-center justify-center">
                 <Sparkles className="w-5 h-5" />
               </div>
               <div>
@@ -880,7 +880,7 @@ export default function HomePage() {
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-sm bg-accent hover:bg-accent-hover text-white font-semibold transition-colors"
+              className="w-full py-2.5 rounded-sm bg-accent hover:bg-accent-hover text-[#241912] font-semibold transition-colors"
             >
               {authMode === "eval"
                 ? "Start Isolated Session"
@@ -926,11 +926,11 @@ export default function HomePage() {
         >
           <div className="p-4 border-b border-surfaceBorder flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-sm bg-accent text-white flex items-center justify-center">
+              <div className="w-9 h-9 rounded-md bg-accent text-[#241912] flex items-center justify-center">
                 <Sparkles className="w-4 h-4" />
               </div>
               <div>
-                <h1 className="font-headline text-[15px] font-semibold tracking-tight leading-none text-foreground">
+                <h1 className="font-headline text-[16px] tracking-tight leading-none text-foreground">
                   Twiggy Genie
                 </h1>
                 <p className="text-[11px] font-mono text-mutedFg mt-0.5">
@@ -951,7 +951,7 @@ export default function HomePage() {
             <button
               type="button"
               onClick={startNewConversation}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-sm bg-surface border border-surfaceBorder text-accent text-xs font-semibold hover:bg-surfaceHover transition-colors"
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded bg-surface border border-surfaceBorder text-accentInk text-xs font-semibold hover:bg-surfaceHover transition-colors"
             >
               <span className="flex items-center gap-2">
                 <MessageSquare className="w-4 h-4" />
@@ -963,12 +963,13 @@ export default function HomePage() {
 
           <div className="flex-1 overflow-y-auto px-3 space-y-3">
             {/* MCP Server Telemetry Card */}
-            <div className="bg-[var(--inverse-surface)] text-[var(--inverse-on-surface)] rounded-md p-2.5 space-y-1">
+            <div className="bg-surface border border-surfaceBorder rounded-md p-2.5 space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-medium text-[#8BD79B]">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-safe">
+                  <span className="w-2 h-2 rounded-full bg-safe inline-block" />
                   MCP CONNECTED
                 </span>
-                <span className="font-mono text-[11px] opacity-70 tabular-nums">
+                <span className="font-mono text-[11px] text-mutedFg tabular-nums">
                   {(() => {
                     const lastTraces = [...messages].reverse().find((m) => m.traces?.length)?.traces;
                     return lastTraces
@@ -977,8 +978,8 @@ export default function HomePage() {
                   })()}
                 </span>
               </div>
-              <div className="font-mono text-[11px]">Streamable HTTP /mcp</div>
-              <div className="text-[11px] opacity-75">8 tools · 120 kitchens seeded</div>
+              <div className="font-mono text-[11px] text-foreground">Streamable HTTP /mcp</div>
+              <div className="text-[11px] text-mutedFg">8 tools · 120 kitchens seeded</div>
             </div>
 
             {/* Preference Memory Card */}
@@ -1137,10 +1138,18 @@ export default function HomePage() {
           {/* Desktop Workbench Header */}
           <header className="hidden lg:flex h-14 px-6 border-b border-surfaceBorder bg-surface items-center justify-between gap-4 shrink-0">
             <div className="flex items-center gap-3">
-              <h2 className="font-headline text-[18px] font-semibold tracking-tight text-foreground">
+              <h2 className="font-headline text-[19px] tracking-tight text-foreground">
                 Genie Workbench
               </h2>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-safe-bg text-safe-fg text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-safe-bg text-safe-fg font-mono text-[11px] font-medium">
+                <span
+                  role="status"
+                  aria-label="MCP Connected"
+                  className="inline-block w-2 h-2 rounded-full bg-safe"
+                />
+                MCP /mcp
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-safe-bg text-safe-fg text-[11px] font-semibold">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 GUARDRAILS ACTIVE
               </span>
@@ -1276,9 +1285,9 @@ export default function HomePage() {
                     ) : null}
 
                     <div
-                      className={`max-w-[85%] rounded-md px-4 py-3 text-[15px] leading-relaxed ${
+                      className={`max-w-[85%] rounded-lg px-4 py-3 text-[15px] leading-relaxed ${
                         m.role === "user"
-                          ? "bg-[var(--bubble-user)] text-[var(--bubble-user-fg)]"
+                          ? "bg-[var(--bubble-user)] text-[var(--bubble-user-fg)] border border-surfaceBorder"
                           : "bg-surface border border-surfaceBorder text-foreground space-y-1"
                       }`}
                     >
@@ -1354,7 +1363,7 @@ export default function HomePage() {
               <button
                 type="submit"
                 disabled={isStreaming || !input.trim()}
-                className="p-3 rounded-sm bg-accent hover:bg-accent-hover disabled:opacity-40 text-white transition-colors"
+                className="p-3 rounded-sm bg-accent hover:bg-accent-hover disabled:opacity-40 text-[#241912] transition-colors"
               >
                 <Send className="w-4 h-4" />
               </button>
@@ -1559,7 +1568,7 @@ export default function HomePage() {
                         className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                           preview.approvalStatus === "APPROVED"
                             ? "bg-safe-bg text-safe-fg"
-                            : "bg-amber-500/20 text-amber-400 border border-amber-500/40"
+                            : "bg-warning-bg text-warning-fg border border-warning/30"
                         }`}
                       >
                         {preview.approvalStatus === "APPROVED" ? "APPROVED" : "PENDING APPROVAL"}
@@ -1570,7 +1579,7 @@ export default function HomePage() {
                     </p>
 
                     {preview.requiresHighValueAck && (
-                      <label className="flex items-start gap-2 text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-sm p-2 cursor-pointer">
+                      <label className="flex items-start gap-2 text-[11px] text-warning-fg bg-warning-bg border border-warning/30 rounded-sm p-2 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={highValueAckChecked}
@@ -1597,7 +1606,7 @@ export default function HomePage() {
                       <button
                         onClick={handlePlaceOrder}
                         disabled={preview.requiresHighValueAck && !highValueAckChecked}
-                        className="w-full py-2.5 rounded-sm bg-accent hover:bg-accent-hover disabled:opacity-40 text-white text-xs font-semibold transition-colors"
+                        className="w-full py-2.5 rounded-sm bg-accent hover:bg-accent-hover disabled:opacity-40 text-[#241912] text-xs font-semibold transition-colors"
                       >
                         Confirm & Place Order (₹{preview.total})
                       </button>

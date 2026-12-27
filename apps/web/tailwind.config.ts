@@ -10,6 +10,7 @@ const config: Config = {
         surface: "var(--surface)",
         surfaceHover: "var(--surface-hover)",
         surfaceLow: "var(--surface-low)",
+        surfaceContainer: "var(--surface-container)",
         surfaceBorder: "var(--border)",
         foreground: "var(--fg)",
         mutedFg: "var(--muted-fg)",
@@ -17,11 +18,17 @@ const config: Config = {
           DEFAULT: "var(--accent)",
           hover: "var(--accent-hover)",
           muted: "var(--accent-muted)",
+          ink: "var(--accent-ink)",
         },
         safe: {
           DEFAULT: "var(--safe)",
           bg: "var(--safe-bg)",
           fg: "var(--safe-fg)",
+        },
+        warning: {
+          DEFAULT: "var(--warning)",
+          bg: "var(--warning-bg)",
+          fg: "var(--warning-fg)",
         },
         danger: {
           DEFAULT: "var(--danger)",
@@ -30,9 +37,9 @@ const config: Config = {
         },
       },
       fontFamily: {
-        headline: ['"Space Grotesk"', "ui-sans-serif", "system-ui", "sans-serif"],
-        body: ['"IBM Plex Sans"', "ui-sans-serif", "system-ui", "sans-serif"],
-        mono: ['"IBM Plex Mono"', "ui-monospace", "SFMono-Regular", "monospace"],
+        headline: ['"Alatsi"', "ui-sans-serif", "system-ui", "sans-serif"],
+        body: ['"Instrument Sans"', "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ['"Red Hat Mono"', "ui-monospace", "SFMono-Regular", "monospace"],
       },
     },
   },

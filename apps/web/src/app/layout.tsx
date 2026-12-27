@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Genie Chat & Live Cart — Twiggy Genie",
+  title: "Twiggy Genie — AI Food Ordering over MCP",
   description:
     "AI-powered, MCP-native autonomous food ordering platform with backend-enforced dietary, allergen, and confirmation guardrails.",
 };
@@ -12,7 +12,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <head>
         <link
-          href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Alatsi&family=Instrument+Sans:wght@400;500;600;700&family=Red+Hat+Mono:wght@400;500;600&display=swap"
           rel="stylesheet"
         />
       </head>

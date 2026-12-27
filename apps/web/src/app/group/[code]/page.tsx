@@ -199,7 +199,7 @@ export default function SharedGroupOrderPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       <header className="h-14 px-4 sm:px-6 border-b border-surfaceBorder bg-surface flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="w-8 h-8 rounded-sm bg-accent text-white flex items-center justify-center shrink-0">
+          <span className="w-8 h-8 rounded-md bg-accent text-[#241912] flex items-center justify-center shrink-0">
             <Sparkles className="w-4 h-4" />
           </span>
           <div className="min-w-0">
@@ -331,7 +331,7 @@ export default function SharedGroupOrderPage() {
                       <button
                         type="button"
                         onClick={() => handleAdd(d.id)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition-colors"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm bg-accent hover:bg-accent-hover text-[#241912] text-xs font-semibold transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" /> Add to Group
                       </button>

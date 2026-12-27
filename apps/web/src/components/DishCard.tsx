@@ -94,7 +94,13 @@ export function DishCard({
         : "bg-danger-bg text-danger-fg";
 
   return (
-    <article className="bg-surface border border-surfaceBorder rounded-md overflow-hidden flex flex-col justify-between h-full">
+    <article
+      className={`bg-background rounded-lg overflow-hidden flex flex-col justify-between h-full transition-colors ${
+        inCartQty > 0
+          ? "border-2 border-accent"
+          : "border border-surfaceBorder hover:border-accent/60"
+      }`}
+    >
       <div>
         <div className="relative">
           {getDishImagePath(dish.name) ? (
@@ -167,10 +173,10 @@ export function DishCard({
         <button
           type="button"
           onClick={() => onAdd(dish.id)}
-          className={`inline-flex items-center gap-1 px-3 py-1 rounded-sm border text-[12px] font-semibold transition-colors ${
+          className={`inline-flex items-center gap-1 px-3 py-1 rounded text-[12px] font-semibold transition-colors ${
             inCartQty > 0
-              ? "bg-surface text-foreground border-surfaceBorder hover:bg-surfaceHover"
-              : "bg-accent hover:bg-accent-hover text-white border-transparent"
+              ? "bg-surfaceContainer text-foreground border border-surfaceBorder hover:bg-surfaceHover"
+              : "bg-accent hover:bg-accent-hover text-[#241912]"
           }`}
         >
           {inCartQty > 0 ? (

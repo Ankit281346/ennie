@@ -4,58 +4,68 @@
 
 :root {
   color-scheme: light;
-  --bg: #f6fbf7;
-  --surface: #ffffff;
-  --surface-low: #f0f5f1;
-  --surface-hover: #eaeceb;
-  --border: #dfe4e0;
-  --fg: #171d1b;
-  --muted-fg: #5b403d;
-  --accent: #93000b;
-  --accent-hover: #b91c1c;
-  --accent-muted: rgba(147, 0, 11, 0.1);
-  --safe: #1f6c3a;
-  --safe-bg: #a4f1b2;
-  --safe-fg: #24703e;
+  --bg: #ffffff;
+  --surface: #fff8f5;
+  --surface-low: #fff1ea;
+  --surface-container: #ffeadf;
+  --surface-hover: #fae4d8;
+  --border: #dec1b0;
+  --fg: #241912;
+  --muted-fg: #574236;
+  --accent: #fc8019;
+  --accent-hover: #e56d0c;
+  --accent-ink: #984800;
+  --accent-muted: #ffeadf;
+  --safe: #15803d;
+  --safe-bg: #dcfce7;
+  --safe-fg: #14532d;
+  --warning: #b45309;
+  --warning-bg: #fef3c7;
+  --warning-fg: #78350f;
   --danger: #ba1a1a;
   --danger-bg: #ffdad6;
   --danger-fg: #93000a;
-  --tertiary: #00497f;
-  --bubble-user: #2c322f;
-  --bubble-user-fg: #edf2ee;
-  --inverse-surface: #2c322f;
-  --inverse-on-surface: #edf2ee;
+  --tertiary: #006590;
+  --bubble-user: #ffeadf;
+  --bubble-user-fg: #241912;
+  --inverse-surface: #3b2e26;
+  --inverse-on-surface: #ffede4;
 }
 
 html.dark {
   color-scheme: dark;
-  --bg: #0f1412;
-  --surface: #171d1b;
-  --surface-low: #121815;
-  --surface-hover: #262b29;
-  --border: #303634;
-  --fg: #dfe4e0;
-  --muted-fg: #e4beb9;
-  --accent: #b91c1c;
-  --accent-hover: #93000b;
-  --accent-muted: rgba(185, 28, 28, 0.18);
-  --safe: #8bd79b;
-  --safe-bg: #005829;
-  --safe-fg: #81cc90;
+  --bg: #160c06;
+  --surface: #1b110b;
+  --surface-low: #241912;
+  --surface-container: #291d16;
+  --surface-hover: #342720;
+  --border: #574236;
+  --fg: #f4ded3;
+  --muted-fg: #dec1b0;
+  --accent: #fc8019;
+  --accent-hover: #e56d0c;
+  --accent-ink: #ffb689;
+  --accent-muted: rgba(252, 128, 25, 0.16);
+  --safe: #4ade80;
+  --safe-bg: #14532d;
+  --safe-fg: #dcfce7;
+  --warning: #fbbf24;
+  --warning-bg: rgba(180, 83, 9, 0.25);
+  --warning-fg: #fef3c7;
   --danger: #ffb4ab;
   --danger-bg: #93000a;
   --danger-fg: #ffdad6;
-  --tertiary: #a0caff;
-  --bubble-user: #b91c1c;
-  --bubble-user-fg: #ffffff;
-  --inverse-surface: #1b211f;
-  --inverse-on-surface: #dfe4e0;
+  --tertiary: #87ceff;
+  --bubble-user: #291d16;
+  --bubble-user-fg: #f4ded3;
+  --inverse-surface: #291d16;
+  --inverse-on-surface: #f4ded3;
 }
 
 body {
   background-color: var(--bg);
   color: var(--fg);
-  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 ::-webkit-scrollbar {

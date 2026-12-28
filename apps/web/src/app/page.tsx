@@ -138,6 +138,7 @@ function renderFormattedText(text: string) {
 export default function HomePage() {
   const [authenticated, setAuthenticated] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
+  const [backendWaking, setBackendWaking] = useState(false);
   const [csrfToken, setCsrfToken] = useState<string>("");
   const [profile, setProfile] = useState<ProfileState | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -262,18 +263,56 @@ export default function HomePage() {
   }, [authenticated, authedFetch]);
 
   useEffect(() => {
-    fetch(`${API_URL}/api/auth/session`, { credentials: "include" })
+    let cancelled = false;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => {
+      if (!cancelled) {
+        ctrl.abort();
+        setBackendWaking(true);
+        setAuthChecking(false);
+      }
+    }, 2500);
+
+    fetch(`${API_URL}/api/auth/session`, {
+      credentials: "include",
+      signal: ctrl.signal,
+    })
       .then(async (res) => {
-        if (!res.ok) return;
+        if (!res.ok || cancelled) return;
         const data = await res.json();
+        setBackendWaking(false);
         if (data?.authenticated) {
           setCsrfToken(String(data.csrfToken || ""));
           setProfile(data.user || null);
           setAuthenticated(true);
         }
       })
-      .catch(() => {})
-      .finally(() => setAuthChecking(false));
+      .catch(() => {
+        // Retry once in background with longer timeout if initial check aborted during cold start
+        if (cancelled) return;
+        fetch(`${API_URL}/api/auth/session`, { credentials: "include" })
+          .then(async (res) => {
+            if (!res.ok || cancelled) return;
+            setBackendWaking(false);
+            const data = await res.json();
+            if (data?.authenticated) {
+              setCsrfToken(String(data.csrfToken || ""));
+              setProfile(data.user || null);
+              setAuthenticated(true);
+            }
+          })
+          .catch(() => {});
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        if (!cancelled) setAuthChecking(false);
+      });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      ctrl.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -736,8 +775,11 @@ export default function HomePage() {
 
   if (authChecking) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-950 text-zinc-400 text-sm">
-        Restoring secure session…
+      <div className="min-h-screen flex flex-col items-center justify-center bg-background text-mutedFg text-sm gap-3">
+        <div className="w-10 h-10 rounded-md bg-accent text-[#241912] flex items-center justify-center animate-pulse">
+          <Sparkles className="w-5 h-5" />
+        </div>
+        <span>Restoring secure session…</span>
       </div>
     );
   }
@@ -746,6 +788,11 @@ export default function HomePage() {
     return (
       <div className="min-h-screen flex items-center justify-center p-4 bg-background text-foreground">
         <div className="w-full max-w-md rounded-md border border-surfaceBorder bg-surface p-6 shadow-2xl space-y-6">
+          {backendWaking && (
+            <div className="rounded-sm border border-warning/30 bg-warning-bg text-warning-fg px-3 py-2 text-xs">
+              Waking backend API server (free-tier cold start can take ~45s). You can choose your profile below and sign in as soon as it finishes booting.
+            </div>
+          )}
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-md bg-accent text-[#241912] flex items-center justify-center">

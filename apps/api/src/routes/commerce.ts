@@ -125,11 +125,13 @@ export async function authenticateRequest(request: FastifyRequest, reply: Fastif
 }
 
 export async function registerCommerceRoutes(app: FastifyInstance) {
-  app.get("/health", async () => ({
+  const healthHandler = async () => ({
     status: "ok",
     service: "twiggy-commerce-api",
     timestamp: new Date().toISOString(),
-  }));
+  });
+  app.get("/health", healthHandler);
+  app.get("/api/health", healthHandler);
 
   // Auth: Register (sets HttpOnly cookie session + CSRF token without exposing JWT to browser JS)
   app.post("/api/auth/register", async (request, reply) => {

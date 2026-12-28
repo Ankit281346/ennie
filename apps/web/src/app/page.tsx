@@ -139,6 +139,7 @@ export default function HomePage() {
   const [authenticated, setAuthenticated] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [backendWaking, setBackendWaking] = useState(false);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
   const [csrfToken, setCsrfToken] = useState<string>("");
   const [profile, setProfile] = useState<ProfileState | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -346,14 +347,17 @@ export default function HomePage() {
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    try {
-      let data: { authenticated?: boolean; csrfToken?: string; user?: ProfileState; message?: string };
-      if (authMode === "eval") {
-        const res = await fetch(`${API_URL}/api/auth/eval-session`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+    setAuthSubmitting(true);
+
+    const endpoint =
+      authMode === "eval"
+        ? "/api/auth/eval-session"
+        : authMode === "register"
+          ? "/api/auth/register"
+          : "/api/auth/login";
+    const payload =
+      authMode === "eval"
+        ? {
             diet,
             allergens: allergensInput
               .split(",")
@@ -361,40 +365,78 @@ export default function HomePage() {
               .filter(Boolean),
             city,
             budget: Number(budget) || 500,
-          }),
-        });
-        data = await res.json();
-        if (!res.ok) throw new Error(data.message || "Failed to create isolated session");
-      } else if (authMode === "register") {
-        const res = await fetch(`${API_URL}/api/auth/register`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email,
-            password,
-            name: name || "Twiggy User",
-            diet,
-            allergens: allergensInput
-              .split(",")
-              .map((s) => s.trim())
-              .filter(Boolean),
-            city,
-            defaultBudget: Number(budget) || 500,
-          }),
-        });
-        data = await res.json();
-        if (!res.ok) throw new Error(data.message || "Registration failed");
-      } else {
-        const res = await fetch(`${API_URL}/api/auth/login`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
-        });
-        data = await res.json();
-        if (!res.ok) throw new Error(data.message || "Login failed");
+          }
+        : authMode === "register"
+          ? {
+              email,
+              password,
+              name: name || "Twiggy User",
+              diet,
+              allergens: allergensInput
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean),
+              city,
+              defaultBudget: Number(budget) || 500,
+            }
+          : { email, password };
+
+    try {
+      let data: { authenticated?: boolean; csrfToken?: string; user?: ProfileState; message?: string } | null = null;
+      const maxAttempts = 4;
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          const res = await fetch(`${API_URL}${endpoint}`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const rawText = await res.text();
+          let parsed: { authenticated?: boolean; csrfToken?: string; user?: ProfileState; message?: string } = {};
+          try {
+            parsed = rawText ? JSON.parse(rawText) : {};
+          } catch {
+            parsed = {};
+          }
+
+          if (res.status >= 502 && attempt < maxAttempts) {
+            setBackendWaking(true);
+            fetch(`${API_URL}/api/health`).catch(() => {});
+            await new Promise((r) => setTimeout(r, 3000));
+            continue;
+          }
+
+          if (!res.ok) {
+            throw new Error(
+              parsed.message ||
+                (res.status >= 500
+                  ? "Backend server is waking up; please wait a moment and try again."
+                  : authMode === "eval"
+                    ? "Failed to create isolated session"
+                    : authMode === "register"
+                      ? "Registration failed"
+                      : "Login failed")
+            );
+          }
+
+          data = parsed;
+          setBackendWaking(false);
+          break;
+        } catch (err) {
+          const isNetwork = err instanceof TypeError;
+          if (isNetwork && attempt < maxAttempts) {
+            setBackendWaking(true);
+            fetch(`${API_URL}/api/health`).catch(() => {});
+            await new Promise((r) => setTimeout(r, 3000));
+            continue;
+          }
+          throw err;
+        }
       }
+
+      if (!data) throw new Error("Backend server is still waking up; please retry.");
 
       setCsrfToken(String(data.csrfToken || ""));
       setProfile(data.user || null);
@@ -403,6 +445,8 @@ export default function HomePage() {
       setPreview(null);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Authentication error");
+    } finally {
+      setAuthSubmitting(false);
     }
   };
 
@@ -927,13 +971,16 @@ export default function HomePage() {
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-sm bg-accent hover:bg-accent-hover text-[#241912] font-semibold transition-colors"
+              disabled={authSubmitting}
+              className="w-full py-2.5 rounded-sm bg-accent hover:bg-accent-hover disabled:opacity-60 text-[#241912] font-semibold transition-colors"
             >
-              {authMode === "eval"
-                ? "Start Isolated Session"
-                : authMode === "register"
-                  ? "Create Account"
-                  : "Sign In"}
+              {authSubmitting
+                ? "Connecting to Twiggy Genie…"
+                : authMode === "eval"
+                  ? "Start Isolated Session"
+                  : authMode === "register"
+                    ? "Create Account"
+                    : "Sign In"}
             </button>
           </form>
         </div>

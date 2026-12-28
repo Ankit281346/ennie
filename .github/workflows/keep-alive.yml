@@ -1,0 +1,27 @@
+name: Keep Live Services Warm
+
+on:
+  schedule:
+    # Ping every 10 minutes to prevent Render free-tier 15-minute sleep through Jan 31
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake Render Commerce API & MCP server
+        run: |
+          for attempt in 1 2 3; do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 60 https://ennie-1.onrender.com/health || echo "000")
+            echo "Render attempt $attempt HTTP $code"
+            if [ "$code" = "200" ]; then
+              break
+            fi
+            sleep 5
+          done
+
+      - name: Check Vercel Web Frontend
+        run: |
+          code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 25 https://web-xnfs.vercel.app || echo "000")
+          echo "Vercel HTTP $code"
